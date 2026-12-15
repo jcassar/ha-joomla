@@ -56,6 +56,24 @@ function safeUrl(value, base, mail) {
   return null;
 }
 
+/** A size attribute as the browser takes it: 24, "24px" (as editors write it) or, for a picture, "50%". Null for
+ *  anything else. */
+function sizeValue(raw, percent) {
+  const m = /^\s*(\d{1,4})\s*(px|%)?\s*$/i.exec(String(raw));
+  if (!m || (m[2] === "%" && !percent)) return null;
+  return m[2] === "%" ? `${m[1]}%` : m[1];
+}
+
+/** A picture's width and height from its style (style="width: 24px"), the style itself being dropped. */
+function styleSize(style) {
+  const out = {};
+  for (const [, name, value] of String(style || "").matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/gi)) {
+    const v = sizeValue(value, true);
+    if (v) out[name.toLowerCase()] = v;
+  }
+  return out;
+}
+
 /** The article's HTML as a fragment of safe nodes only. */
 function cleanHtml(html, base) {
   const doc = new DOMParser().parseFromString(`<body>${html || ""}</body>`, "text/html");
@@ -74,14 +92,23 @@ function cleanHtml(html, base) {
         if (name === "href" || name === "src" || name === "cite") {
           const url = safeUrl(raw, base, name === "href");
           if (url) el.setAttribute(name, url);
-        } else if (["width", "height", "colspan", "rowspan", "start"].includes(name)) {
+        } else if (name === "width" || name === "height") {
+          const v = sizeValue(raw, tag === "img");
+          if (v) el.setAttribute(name, v);
+        } else if (["colspan", "rowspan", "start"].includes(name)) {
           if (/^\d{1,4}$/.test(raw)) el.setAttribute(name, raw);
         } else {
           el.setAttribute(name, raw.slice(0, 300));
         }
       }
       if (tag === "a") { el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); }
-      if (tag === "img") { el.setAttribute("loading", "lazy"); el.setAttribute("referrerpolicy", "no-referrer"); }
+      if (tag === "img") {
+        el.setAttribute("loading", "lazy");
+        el.setAttribute("referrerpolicy", "no-referrer");
+        for (const [name, v] of Object.entries(styleSize(node.getAttribute("style")))) {
+          if (!el.hasAttribute(name)) el.setAttribute(name, v);
+        }
+      }
       if (tag === "img" && !el.getAttribute("src")) continue;
       walk(node, el);
       dst.append(el);
@@ -446,7 +473,7 @@ const CSS = `
   .info dd { margin: 0; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .text { overflow-wrap: anywhere; }
-  .text img { max-width: 100%; height: auto; }
+  .text img { max-width: 100%; height: auto; vertical-align: middle; }
   .text table { border-collapse: collapse; max-width: 100%; display: block; overflow-x: auto; }
   .text td, .text th { border: 1px solid #dfe3e7; padding: 4px 8px; }
   .text pre { overflow-x: auto; background: #f3f4f6; padding: 8px; }
