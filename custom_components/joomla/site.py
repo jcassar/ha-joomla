@@ -108,8 +108,8 @@ def parse_home_page(html: str, base: str) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - a broken page only loses its look
         LOGGER.debug("The site's home page could not be read for its look", exc_info=True)
     logo = None
-    if page.logo:
-        logo = {"src": _absolute(page.logo["src"], base), "alt": page.logo["alt"][:200]}
+    if page.logo and (src := _absolute(page.logo["src"], base)):
+        logo = {"src": src, "alt": page.logo["alt"][:200]}
     return {
         "logo": logo,
         "description": " ".join(page.description.split())[:300],

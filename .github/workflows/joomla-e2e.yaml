@@ -11,6 +11,7 @@ on:
       - "joomla/**"
       - "custom_components/joomla/api.py"
       - "custom_components/joomla/coordinator.py"
+      - "custom_components/joomla/site.py"
       - "tests/e2e/**"
       - "tools/build_plugin.py"
       - ".github/workflows/joomla-e2e.yaml"
