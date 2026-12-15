@@ -1,6 +1,6 @@
 """End-to-end: the integration's client and the Joomla plugin against a real Joomla site.
 
-Run by the Joomla end-to-end workflow after setup_joomla.sh: Joomla on http://127.0.0.1:8080 with the plugin
+Run by the Joomla end-to-end workflow after setup_joomla.sh: Joomla on http://127.0.0.1 (Apache) with the plugin
 enabled, its webhook pointing at the receiver this script runs on 127.0.0.1:8099, and an admin API token in
 $RUNNER_TEMP/e2e_token.
 
@@ -35,7 +35,7 @@ from custom_components.joomla.api import (  # noqa: E402
 )
 from custom_components.joomla.coordinator import _read_articles, _read_users  # noqa: E402
 
-SITE = "http://127.0.0.1:8080"
+SITE = "http://127.0.0.1"
 EXPECTED_VERSION = os.environ.get("JOOMLA_VERSION", "")
 TEMP = Path(os.environ.get("RUNNER_TEMP", "."))
 TOKEN = (TEMP / "e2e_token").read_text().strip()
@@ -106,6 +106,8 @@ async def main() -> None:
             check(False, "a wrong token is refused")
         except JoomlaAuthError:
             check(True, "a wrong token is refused (401)")
+        except Exception as err:  # noqa: BLE001
+            check(False, f"a wrong token is refused with 401, not {type(err).__name__}: {err}")
 
         version = await client.async_get_version()
         check(version == EXPECTED_VERSION, f"version is {EXPECTED_VERSION} (got {version})")
@@ -168,7 +170,7 @@ async def main() -> None:
             check(failed is not None and failed["data"]["client"] == "site", "login_failed reached the webhook")
             await site_login(visitor, "admin", ADMIN_PASSWORD)
             login = await wait_for("login", username="admin")
-            check(login is not None and login["data"]["client"] == "site" and login["data"]["ip"] == "127.0.0.1",
+            check(login is not None and login["data"]["client"] == "site" and login["data"]["ip"] in ("127.0.0.1", "::1"),
                   "login reached the webhook, with the client and address")
 
         # A contact, and a message through its form.

@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   e2e:
-    name: Joomla ${{ matrix.joomla }} (PHP ${{ matrix.php }})
+    name: Joomla ${{ matrix.joomla }} (Apache, Ubuntu's PHP)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -30,7 +30,6 @@ jobs:
       matrix:
         include:
           - joomla: "6.2.2"
-            php: "8.3"
     services:
       mysql:
         image: mysql:8.4
@@ -44,11 +43,6 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v5
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php }}
-          extensions: mysqli, curl, zip, gd, intl, simplexml, json, mbstring
-          coverage: none
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -64,5 +58,6 @@ jobs:
       - name: Joomla's logs
         if: always()
         run: |
-          tail -n 100 "$RUNNER_TEMP/php-server.log" || true
-          tail -n 50 "$RUNNER_TEMP"/joomla/administrator/logs/*.php || true
+          sudo tail -n 60 /var/log/apache2/joomla-access.log || true
+          sudo tail -n 60 /var/log/apache2/joomla-error.log || true
+          sudo sh -c 'tail -n 40 /var/www/joomla/administrator/logs/*.php' || true
