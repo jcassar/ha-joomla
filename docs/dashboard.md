@@ -18,7 +18,8 @@ a new article shows up within seconds when the [plugin](installation.md#3-joomla
 
 ## Add it
 
-Edit a dashboard → **Add card** → search for **Joomla site**, or paste:
+Edit a dashboard → **Add card** → search for **Joomla site**. Its editor sets which articles it shows, how many
+before **More articles**, whether the header shows and, with several Joomla sites, which one. Or paste:
 
 ```yaml
 type: custom:joomla-card

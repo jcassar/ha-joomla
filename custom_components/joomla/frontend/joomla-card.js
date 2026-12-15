@@ -139,7 +139,8 @@ class JoomlaCard extends HTMLElement {
 
   getCardSize() { return 12; }
   getGridOptions() { return { columns: "full" }; }
-  static getStubConfig() { return { access: "registered" }; }
+  static getStubConfig() { return { access: "registered", per_page: 10, header: true }; }
+  static getConfigElement() { return document.createElement("joomla-card-editor"); }
 
   /** Opens the article or category the address names (see the top of this file). */
   _fromUrl() {
@@ -425,6 +426,81 @@ const CSS = `
     .page-title { font-size: 1.5rem; }
   }
 `;
+
+/** The card's visual editor: Home Assistant's own form (ha-form), shown with the card's defaults filled in, so a
+ *  card written as just `type: custom:joomla-card` shows its header switch on, as the card does. */
+const EDITOR_SCHEMA = [
+  { name: "site", selector: { config_entry: { integration: "joomla" } } },
+  {
+    name: "access",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [
+          { value: "registered", label: "Public and Registered (as a signed-in member sees it)" },
+          { value: "public", label: "Public only (as a visitor who is not signed in)" },
+          { value: "all", label: "All access levels" },
+        ],
+      },
+    },
+  },
+  { name: "per_page", selector: { number: { min: 1, max: 50, step: 1, mode: "box" } } },
+  { name: "header", selector: { boolean: {} } },
+];
+const EDITOR_LABELS = {
+  site: "Joomla site",
+  access: "Which articles",
+  per_page: "Articles before \"More articles\"",
+  header: "Show the header (logo, tagline and menu)",
+};
+const EDITOR_HELP = {
+  site: "Only needed with several Joomla sites: the first one otherwise.",
+  header: "Off: the articles only.",
+};
+const EDITOR_DEFAULTS = { access: "registered", per_page: 10, header: true };
+
+class JoomlaCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...config };
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  async _update() {
+    if (!this._config || !this._hass) return;
+    if (!this._form) {
+      // ha-form is Home Assistant's; it is loaded with the card editors, which loadCardHelpers can bring in.
+      if (!customElements.get("ha-form") && window.loadCardHelpers) {
+        const helpers = await window.loadCardHelpers();
+        const entities = await helpers.createCardElement({ type: "entities", entities: [] });
+        await entities.constructor.getConfigElement?.();
+      }
+      if (this._form) return;
+      this._form = document.createElement("ha-form");
+      this._form.schema = EDITOR_SCHEMA;
+      this._form.computeLabel = (item) => EDITOR_LABELS[item.name] || item.name;
+      this._form.computeHelper = (item) => EDITOR_HELP[item.name] || "";
+      this._form.addEventListener("value-changed", (ev) => this._changed(ev));
+      this.append(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.data = { ...EDITOR_DEFAULTS, ...this._config };
+  }
+
+  _changed(ev) {
+    ev.stopPropagation();
+    const config = { ...this._config, ...ev.detail.value };
+    if (!config.site) delete config.site;
+    this._config = config;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+}
+
+if (!customElements.get("joomla-card-editor")) customElements.define("joomla-card-editor", JoomlaCardEditor);
 
 if (!customElements.get("joomla-card")) {
   customElements.define("joomla-card", JoomlaCard);
