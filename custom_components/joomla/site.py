@@ -210,12 +210,17 @@ async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
     authors = {uid: str(u.get("name") or "") for u in users if (uid := _int(u.get("id"))) is not None}
     now = dt_util.utcnow()
     shown = []
+    # Why published articles are not shown, as counts: the card's footer tells, so a missing article is explained.
+    left_out = {"scheduled": 0, "expired": 0, "category": 0}
     for raw in articles:
         if not online(raw, now):
+            up = parse_time(raw.get("publish_up"))
+            left_out["scheduled" if up and up > now else "expired"] += 1
             continue
         article = _article(raw, base, cats, authors)
         # An article of an unpublished category is not on the site either (when the categories can be read).
         if cats and article["catid"] not in cats:
+            left_out["category"] += 1
             continue
         shown.append(article)
     used = {a["catid"] for a in shown}
@@ -227,6 +232,7 @@ async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
         **parse_home_page(home, base),
         "categories": [c for c in cats.values() if c["id"] in used],
         "articles": shown,
+        "left_out": left_out,
     }
 
 

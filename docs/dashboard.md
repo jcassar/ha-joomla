@@ -44,6 +44,8 @@ example, a button whose `tap_action` is `{action: navigate, navigation_path: "?j
   article its token's user may read, so the card does the sorting a visitor's sign-in would.
 - **Not the site's modules or menus:** the login form, custom modules and menu items are the template's, which the
   API does not give. The menu is made of the categories instead.
+- **What it leaves out, it says:** the footer counts the published articles not shown, and why (scheduled for
+  later, expired, in an unpublished category, or another access level than the card's).
 - **The articles' text is cleaned:** text, formatting, headings, lists, tables, quotes, links and pictures are kept;
   scripts, frames, forms, styles and event attributes are dropped, and links open in a new tab. Content plugins'
   tags (`{loadmodule ...}`) show as text.

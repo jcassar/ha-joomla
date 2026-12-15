@@ -45,6 +45,8 @@ async def test_site(
          "introtext": "x", "fulltext": "", "images": {"image_intro": "javascript:alert(1)"}},
         {"id": 22, "title": "Soon", "alias": "soon", "state": 1, "featured": 0,
          "publish_up": joomla_time(60), "catid": 2},
+        {"id": 24, "title": "Ended", "alias": "ended", "state": 1, "featured": 0,
+         "publish_up": joomla_time(-60), "publish_down": joomla_time(-5), "catid": 2},
         {"id": 23, "title": "Hidden category", "alias": "hidden", "state": 1, "featured": 0,
          "publish_up": joomla_time(-10), "catid": 9},
     ]
@@ -75,6 +77,7 @@ async def test_site(
     by_alias = site["articles"][0]
     assert by_alias["author"] == "The Farm"
     assert by_alias["image_intro"] is None  # not an http(s) address
+    assert site["left_out"] == {"scheduled": 1, "expired": 1, "category": 1}
     # Only the categories that have an article shown, in the site's order.
     assert [c["title"] for c in site["categories"]] == ["Uncategorised", "News"]
 

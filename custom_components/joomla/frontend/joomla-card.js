@@ -260,6 +260,7 @@ class JoomlaCard extends HTMLElement {
       body = `${this._config.header === false ? "" : this._header(s)}
         <main class="main">${article ? this._page(article) : this._blog()}</main>
         <footer class="footer"><div>Copyright © ${new Date().getFullYear()} ${esc(s.title)}.</div>
+          ${this._leftOut(s)}
           <div class="muted"><a href="${esc(s.url)}/" target="_blank" rel="noopener noreferrer">Open the site</a>
           · <a href="#" data-go="reload">Read it again</a></div></footer>`;
     }
@@ -275,6 +276,21 @@ class JoomlaCard extends HTMLElement {
       el?.focus();
       if (caret != null) el?.setSelectionRange?.(caret, caret);
     }
+  }
+
+  /** Why some published articles are not shown: scheduled, expired, in an unpublished category, or another
+   *  access level than the card's. Nothing when all are shown. */
+  _leftOut(s) {
+    const lo = s.left_out || {};
+    const access = (s.articles || []).length - this._articles.length;
+    const parts = [
+      lo.scheduled ? `${lo.scheduled} scheduled for later` : "",
+      lo.expired ? `${lo.expired} expired` : "",
+      lo.category ? `${lo.category} in an unpublished category` : "",
+      access ? `${access} for another access level (card setting: access)` : "",
+    ].filter(Boolean);
+    const n = (lo.scheduled || 0) + (lo.expired || 0) + (lo.category || 0) + access;
+    return n ? `<div class="muted left-out">${n} published article${n > 1 ? "s" : ""} not shown: ${esc(parts.join(", "))}.</div>` : "";
   }
 
   _header(s) {
