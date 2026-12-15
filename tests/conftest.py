@@ -113,9 +113,12 @@ class FakeJoomla:
         link = "index.php?option=com_content&view="
         self.menu: list[dict[str, Any]] = [
             {"id": 101, "menutype": "mainmenu", "title": "Home", "type": "component", "link": f"{link}featured",
-             "level": 1, "published": 1, "access": 1, "home": 1, "lft": 1, "params": {"featured_categories": ""}},
+             "level": 1, "published": 1, "access": 1, "home": 1, "lft": 1, "params": {"featured_categories": [""], "menu_show": 1}},
             {"id": 102, "menutype": "mainmenu", "title": "Farming", "type": "component", "link": f"{link}featured",
-             "level": 2, "published": 1, "access": 1, "home": 0, "lft": 2, "params": {"featured_categories": ["8"]}},
+             "level": 2, "published": 1, "access": 1, "home": 0, "lft": 2, "params": '{"featured_categories": ["8"]}',
+             "params_on_item": True},
+            {"id": 112, "menutype": "mainmenu", "title": "Not shown", "type": "component", "link": f"{link}featured",
+             "level": 2, "published": 1, "access": 1, "home": 0, "lft": 3, "params": {"menu_show": 0}},
             {"id": 103, "menutype": "mainmenu", "title": "The news", "type": "component",
              "link": f"{link}category&layout=blog&id=8", "level": 1, "published": 1, "access": 2, "home": 0, "lft": 4},
             {"id": 104, "menutype": "mainmenu", "title": "About us", "type": "component",
@@ -234,8 +237,9 @@ class FakeJoomla:
         if path == "content/categories" and method == "GET":
             return self._list(method, url, self.categories, "categories")
         if path == "menus/site/items" and method == "GET":
-            # The list leaves out the parameters, as Joomla's does: they are on the item alone.
-            items = [{k: v for k, v in i.items() if k != "params"} for i in sorted(self.menu, key=lambda i: i["lft"])]
+            # Joomla 6 lists the parameters; an item marked "params_on_item" only has them on the item alone.
+            items = [{k: v for k, v in i.items() if k not in ("params_on_item",) and not (k == "params" and
+                      i.get("params_on_item"))} for i in sorted(self.menu, key=lambda i: i["lft"])]
             return self._list(method, url, items, "items")
         if (m := re.fullmatch(r"menus/site/items/(\d+)", path)) and method == "GET":
             for item in self.menu:

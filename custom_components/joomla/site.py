@@ -222,6 +222,16 @@ def _id_list(value: Any) -> list[int]:
     return [n for v in values if (n := _int(str(v).strip()))]
 
 
+def _params(value: Any) -> dict[str, Any] | None:
+    """A menu item's parameters, an object or its JSON text; None when not given."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    return value if isinstance(value, dict) else None
+
+
 async def _read_menu(client: JoomlaClient, base: str) -> list[dict[str, Any]]:
     """The site's main menu (the one holding the home page's item), as its items in their order: published, with
     what each opens. Empty when the token may not read the menus."""
@@ -232,19 +242,19 @@ async def _read_menu(client: JoomlaClient, base: str) -> list[dict[str, Any]]:
         items = [i for i in items if i.get("menutype") == home.get("menutype")]
     menu = []
     for item in items:
+        params = _params(item.get("params"))
+        if params is not None and _int(params.get("menu_show")) == 0:
+            continue  # "Display in Menu: No": the site does not show it
         target = _menu_target(item, base)
         if target is None:
             continue
         if target["kind"] == "featured":
-            # Which categories a Featured Articles item shows is in its parameters, on the item alone.
-            full = await _optional(client.async_get(f"menus/site/items/{_int(item.get('id'))}"), {})
-            params = full.get("params") or {}
-            if isinstance(params, str):
-                try:
-                    params = json.loads(params)
-                except ValueError:
-                    params = {}
-            target["categories"] = _id_list(params.get("featured_categories")) if isinstance(params, dict) else []
+            # Which categories a Featured Articles item shows is in its parameters: in the list (Joomla 6), else on
+            # the item alone.
+            if params is None:
+                full = await _optional(client.async_get(f"menus/site/items/{_int(item.get('id'))}"), {})
+                params = _params(full.get("params"))
+            target["categories"] = _id_list((params or {}).get("featured_categories"))
         menu.append({
             "id": _int(item.get("id")),
             "title": str(item.get("title") or ""),

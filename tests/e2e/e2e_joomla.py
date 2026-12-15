@@ -168,7 +168,6 @@ async def main() -> None:
         home_item = next((m for m in site["menu"] if m.get("home")), None)
         check(home_item is not None and home_item["kind"] == "featured",
               f"the site's main menu, with its Home item ({site['menu']})")
-        print("menu items as the API lists them:", await client.async_list("menus/site/items", limit=3))
         check(isinstance(site["colors"], dict) and "description" in site, f"the home page read for its look ({site['logo']}, {site['colors']})")
 
         await client.async_update_article(int(second["id"]), {"state": -2})
