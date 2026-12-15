@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -20,10 +19,9 @@ from homeassistant.components.sensor import (
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util import dt as dt_util
 
 from .const import SECTION_ARTICLES, SECTION_EXTENSIONS, SECTION_USERS
-from .coordinator import JoomlaConfigEntry, JoomlaCoordinator, JoomlaData
+from .coordinator import JoomlaConfigEntry, JoomlaCoordinator, JoomlaData, parse_time
 from .entity import JoomlaEntity
 
 
@@ -38,18 +36,6 @@ def _user(data: JoomlaData, key: str) -> Any:
 def _latest(data: JoomlaData) -> dict[str, Any] | None:
     latest = _article(data, "latest")
     return latest if isinstance(latest, dict) else None
-
-
-def _parse_time(value: Any) -> datetime | None:
-    """Joomla's dates are UTC, written "2026-12-15 10:00:00" (or ISO with an offset)."""
-    if not value or str(value).startswith("0000"):
-        return None
-    parsed = dt_util.parse_datetime(str(value).replace(" ", "T"))
-    if parsed is None:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=dt_util.UTC)
-    return parsed
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -123,7 +109,7 @@ SENSORS: tuple[JoomlaSensorDescription, ...] = (
         translation_key="latest_article_published",
         section=SECTION_ARTICLES,
         device_class=SensorDeviceClass.TIMESTAMP,
-        value=lambda data: _parse_time((_latest(data) or {}).get("publish_up")),
+        value=lambda data: parse_time((_latest(data) or {}).get("publish_up")),
     ),
     JoomlaSensorDescription(
         key="users_total",

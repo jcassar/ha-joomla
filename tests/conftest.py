@@ -18,6 +18,11 @@ from typing import Any
 import pytest
 from yarl import URL
 
+
+def joomla_time(minutes: float = 0) -> str:
+    """A date as Joomla writes it (UTC, "2026-12-15 11:30:08"), minutes from now (negative: before)."""
+    return (datetime.now(UTC) + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+
 from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_VERIFY_SSL, CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -141,7 +146,7 @@ class FakeJoomla:
                 return _error(HTTPStatus.BAD_REQUEST, "Field required: Title")
             article = {"id": self.next_id, "title": data["title"], "alias": data.get("alias") or "new-article",
                        "state": data.get("state", 1), "featured": data.get("featured", 0),
-                       "publish_up": "2026-12-15 12:00:00", "hits": 0, "catid": data["catid"]}
+                       "publish_up": joomla_time(), "hits": 0, "catid": data["catid"]}
             self.next_id += 1
             self.articles.append(article)
             return AiohttpClientMockResponse(

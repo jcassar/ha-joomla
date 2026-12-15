@@ -11,6 +11,9 @@ DOMAIN = "joomla"
 LOGGER = logging.getLogger(__package__)
 
 SCAN_INTERVAL = timedelta(minutes=5)
+# The newest published articles read to find the latest one already online: Joomla lists scheduled ones (start
+# date to come) as published too, and its API cannot filter them out.
+LATEST_LOOKAHEAD = 20
 
 # The site's sections the integration reads. A section the token may not read (403), or whose web services plugin
 # is off (404), is left out: its entities are not made.

@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -32,6 +32,7 @@ from .api import (
 from .const import (
     ARTICLE_STATES,
     DOMAIN,
+    LATEST_LOOKAHEAD,
     LOGGER,
     SCAN_INTERVAL,
     SECTION_ARTICLES,
@@ -74,16 +75,34 @@ async def _read_articles(client: JoomlaClient) -> dict[str, Any]:
         client.async_list(
             "content/articles",
             {"state": 1},
-            limit=1,
+            limit=LATEST_LOOKAHEAD,
             ordering="a.publish_up",
             direction="DESC",
         ),
     )
     out: dict[str, Any] = dict(zip(names, counts[: len(names)], strict=True))
     out["featured"] = counts[len(names)]
-    latest = counts[len(names) + 1]
-    out["latest"] = latest[0] if latest else None
+    now = dt_util.utcnow()
+    out["latest"] = next((a for a in counts[len(names) + 1] if _online(a, now)), None)
     return out
+
+
+def parse_time(value: Any) -> datetime | None:
+    """A Joomla date ("2026-12-15 11:30:08", UTC) as an aware datetime; None for none or Joomla's zero date."""
+    if not value or str(value).startswith("0000"):
+        return None
+    parsed = dt_util.parse_datetime(str(value).replace(" ", "T"))
+    if parsed is None:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt_util.UTC)
+
+
+def _online(article: dict[str, Any], now: datetime) -> bool:
+    """Whether a published article shows on the site now: its start has come (not scheduled for later) and its
+    finish, if any, has not passed. Joomla's API has no filter for this, so it is checked here."""
+    up = parse_time(article.get("publish_up"))
+    down = parse_time(article.get("publish_down"))
+    return (up is None or up <= now) and (down is None or down > now)
 
 
 async def _read_users(client: JoomlaClient) -> dict[str, int]:

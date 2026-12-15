@@ -22,7 +22,8 @@ from custom_components.joomla.api import JoomlaClient, normalize_url
 from custom_components.joomla.const import DOMAIN, EVENT_JOOMLA
 from custom_components.joomla.diagnostics import async_get_config_entry_diagnostics
 
-from .conftest import TOKEN, WEBHOOK_ID, FakeJoomla, entry_data
+from .conftest import TOKEN, WEBHOOK_ID, FakeJoomla, entry_data, joomla_time
+
 
 def _state(hass: HomeAssistant, entity_id: str) -> str:
     state = hass.states.get(entity_id)
@@ -70,6 +71,34 @@ async def test_entities(hass: HomeAssistant, setup_integration: MockConfigEntry,
         assert registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
     # Every call carries the token in Joomla's header.
     assert all(method in ("GET",) for method, _url, _data in joomla.requests)
+
+
+async def test_latest_article_online_only(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla
+) -> None:
+    """The latest article is the newest one on the site now: not one scheduled for later, nor one that expired."""
+    joomla.articles += [
+        {"id": 10, "title": "Papa Birthday Coming Soon!", "alias": "soon", "state": 1, "featured": 0,
+         "publish_up": joomla_time(60 * 24 * 300), "publish_down": None, "hits": 0, "catid": 2},
+        {"id": 11, "title": "Sale ended", "alias": "sale", "state": 1, "featured": 0,
+         "publish_up": joomla_time(-5), "publish_down": joomla_time(-1), "hits": 0, "catid": 2},
+        {"id": 12, "title": "Open house", "alias": "open-house", "state": 1, "featured": 0,
+         "publish_up": joomla_time(-10), "publish_down": joomla_time(60), "hits": 4, "catid": 2},
+        {"id": 13, "title": "Notice", "alias": "notice", "state": 1, "featured": 0,
+         "publish_up": joomla_time(-20), "publish_down": "0000-00-00 00:00:00", "hits": 0, "catid": 2},
+    ]
+    await _poll(hass, setup_integration)
+    assert _state(hass, "sensor.cassar_farms_latest_article") == "Open house"
+    assert hass.states.get("sensor.cassar_farms_latest_article").attributes["article_id"] == "12"
+
+    joomla.articles = [a for a in joomla.articles if a["id"] != 12]
+    await _poll(hass, setup_integration)
+    assert _state(hass, "sensor.cassar_farms_latest_article") == "Notice"
+
+    # Only scheduled ones: no latest article yet.
+    joomla.articles = [a for a in joomla.articles if a["id"] == 10]
+    await _poll(hass, setup_integration)
+    assert _state(hass, "sensor.cassar_farms_latest_article") == STATE_UNKNOWN
 
 
 async def test_sections_left_out(hass: HomeAssistant, joomla: FakeJoomla, config_entry: MockConfigEntry) -> None:
@@ -314,7 +343,7 @@ async def test_webhook_events(
     # A new article: the content entity, and the counts read again.
     joomla.articles.append(
         {"id": 9, "title": "From the site", "alias": "x", "state": 1, "featured": 0,
-         "publish_up": "2026-12-15 11:58:00", "hits": 0, "catid": 2}
+         "publish_up": joomla_time(-2), "hits": 0, "catid": 2}
     )
     resp = await client.post(
         f"/api/webhook/{WEBHOOK_ID}",
