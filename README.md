@@ -31,8 +31,9 @@ stays on the LAN: Home Assistant calls the site's address, and the site calls Ho
 
 ## 2. Home Assistant: the integration
 
-1. Copy `custom_components/joomla` into Home Assistant's `config/custom_components/` folder, and restart Home
-   Assistant. (The repository is private, so HACS cannot fetch it.)
+1. Install it with [HACS](https://hacs.xyz): **HACS > ⋮ > Custom repositories**, add
+   `https://github.com/jcassar/ha-joomla` as an **Integration**, then download **Joomla** and restart Home Assistant.
+   (Or copy `custom_components/joomla` into Home Assistant's `config/custom_components/` folder and restart.)
 2. **Settings > Devices & services > Add integration > Joomla**: the site's address (for example
    `http://192.168.1.10`, the address of its home page) and the token. Turn off **Verify the certificate** only for an
    `https://` site with a self-signed certificate.
