@@ -1,158 +1,98 @@
+<!-- Copyright (c) 2026 Cassar & Son Industries L.L.C. SPDX-License-Identifier: GPL-3.0-or-later -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jcassar/ha-joomla/main/images/logo_wordmark_dark.png">
   <img alt="Joomla for Home Assistant" src="https://raw.githubusercontent.com/jcassar/ha-joomla/main/images/logo_wordmark.png">
 </picture>
 
-# Joomla for Home Assistant
+# Your Joomla site, right where you already look 🌐
 
-A Joomla site in Home Assistant, both ways:
+Your Joomla site becomes a Home Assistant device. Someone fails to sign in, a visitor registers, a contact form
+comes in, and your dashboards, automations and phone know about it within seconds. Take the site offline, or post
+an article, from Home Assistant.
 
-- **Home Assistant reads and drives the site** through Joomla's own Web Services API: article and user counts, the
-  newest article, Joomla's version, maintenance mode as a switch, and actions to write, publish or trash articles.
-- **The site tells Home Assistant what happens**, the moment it happens: a small Joomla plugin sends sign-ins,
-  failed sign-ins, new and changed articles, registrations, contact form messages, Joomla and extension updates and
-  configuration changes to the integration's webhook.
+Set up in a few minutes. No YAML.
 
-Written for Joomla 6.2 (it uses only what Joomla 4 and later offer) and Home Assistant 2026.2 or newer. Everything
-stays on the LAN: Home Assistant calls the site's address, and the site calls Home Assistant's.
+[![Validate](https://github.com/jcassar/ha-joomla/actions/workflows/validate.yaml/badge.svg)](https://github.com/jcassar/ha-joomla/actions/workflows/validate.yaml)
+[![Tests](https://github.com/jcassar/ha-joomla/actions/workflows/tests.yaml/badge.svg)](https://github.com/jcassar/ha-joomla/actions/workflows/tests.yaml)
+[![Joomla end-to-end](https://github.com/jcassar/ha-joomla/actions/workflows/joomla-e2e.yaml/badge.svg)](https://github.com/jcassar/ha-joomla/actions/workflows/joomla-e2e.yaml)
+[![Home Assistant 2026.2 or newer](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41bdf5.svg)](https://github.com/jcassar/ha-joomla/blob/main/docs/installation.md)
+[![Joomla 6.2](https://img.shields.io/badge/Joomla-6.2-5091cd.svg)](https://github.com/jcassar/ha-joomla/blob/main/docs/installation.md)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue.svg)](https://github.com/jcassar/ha-joomla/blob/main/LICENSE)
 
-| Folder | What |
-| --- | --- |
-| `custom_components/joomla/` | the Home Assistant integration |
-| `joomla/plg_system_homeassistant/` | the Joomla plugin (System - Home Assistant) |
-| `tools/build_plugin.py` | builds the plugin's installable zip into `dist/` |
-| `tools/gen_logo.py` | draws the logo: the integration's icon (`brand/`) and the README banner (`images/`) |
-| `tests/` | the integration's tests; `tests/e2e/` runs both sides against a real Joomla in GitHub Actions |
+## Sound familiar?
 
-## 1. Joomla: a user and a token for Home Assistant
+- Someone tried fifty passwords on the administrator last night. You found out from the log a week later.
+- A visitor registered and has been waiting three days for you to activate the account.
+- The contact form sends its messages to a mailbox nobody reads.
+- To see what the site is up to, you open the administrator, sign in again, and click around.
 
-1. **Users > Manage > New**: a user named `homeassistant`, in the **Super Users** group. A Super User is needed for
-   the maintenance switch (it changes Global Configuration); a Manager is enough for articles and counts, and the
-   integration leaves out what the token may not read.
-2. **System > Plugins**: check that **API Authentication - Web Services Joomla Token**, **User - Joomla API Token**
-   and the **Web Services - Content**, **Users**, **Config**, **Installer** and **Contact** plugins are enabled (they
-   are on a new Joomla).
-3. Sign in to the administrator **as that user**, open **Edit Account > Joomla API Token**, and copy the token. (Joomla
-   shows a token only to its own user, even to a Super User.)
-
-## 2. Home Assistant: the integration
-
-1. Install it with [HACS](https://hacs.xyz): **HACS > ⋮ > Custom repositories**, add
-   `https://github.com/jcassar/ha-joomla` as an **Integration**, then download **Joomla** and restart Home Assistant.
-   (Or copy `custom_components/joomla` into Home Assistant's `config/custom_components/` folder and restart.)
-2. **Settings > Devices & services > Add integration > Joomla**: the site's address (for example
-   `http://192.168.1.10`, the address of its home page) and the token. Turn off **Verify the certificate** only for an
-   `https://` site with a self-signed certificate.
-3. The last screen shows the site's **webhook address**, for example `http://192.168.1.20:8123/api/webhook/0f3c...`.
-   Copy it for the plugin. It is shown again under the site's **Reconfigure**.
-
-## 3. Joomla: the plugin
-
-1. Build the zip: `python tools/build_plugin.py` (it writes `dist/plg_system_homeassistant-1.0.0.zip`).
-2. **System > Install > Extensions > Upload Package File**: the zip.
-3. **System > Plugins > System - Home Assistant**: paste the webhook address, choose the events, set **Status** to
-   **Enabled**, and **Save**. Saving sends a test event, and Joomla says whether Home Assistant received it.
-
-The webhook only accepts calls from Home Assistant's own network (the site is on the LAN). Home Assistant's
-answer to anything else is an empty 200, so the plugin checks the integration's own `{"ok": true}` before it says the
-test worked. A failed send never slows or breaks the site: it writes a line to Joomla's `homeassistant.php` log.
+Joomla already knows. This brings what it knows into Home Assistant.
 
 ## What you get
 
-All on one device, named after the site.
+**🌐 The site is a device.** Published, unpublished and featured articles, the newest article and when it went
+out, how many users, how many registered or signed in today, how many wait for activation, and Joomla's version.
+An **API** sensor says when the site stops answering, and a **Debug mode** sensor when debug is left on.
+[Devices and entities](https://github.com/jcassar/ha-joomla/blob/main/docs/entities.md)
 
-| Entity | What |
-| --- | --- |
-| Published, Unpublished, Featured articles | counts (Archived and Trashed are there, disabled) |
-| Latest article | the newest published article's title; its ID, alias and hits as attributes |
-| Latest article published | when it was published |
-| Users, New users (24 h), Visitors signed in (24 h), Users awaiting activation | counts (Blocked users is there, disabled) |
-| Joomla version | from the core's own extension record |
-| Site offline | Joomla's maintenance mode: on takes the site offline |
-| API | on while the site's API answers |
-| Debug mode | on when Joomla's debug mode is on (a problem on a live site) |
-| Sign-ins, Content, Users, Contact form, System | event entities, fed by the plugin |
+**🔔 The site tells you, the moment it happens.** A small Joomla plugin sends what happens on the site to Home
+Assistant: sign-ins and failed sign-ins, articles added, changed, published or trashed, new users, contact form
+messages, Joomla and extension updates, and Global Configuration saves. Each one updates an event entity and fires
+a `joomla_event` for your automations.
+[Events](https://github.com/jcassar/ha-joomla/blob/main/docs/events.md)
 
-The numbers are read every 5 minutes, and again right after the plugin reports a change.
+**🛠️ Drive the site from Home Assistant.** A **Site offline** switch puts Joomla in maintenance mode, for the
+nightly backup or an update. Post an article when the generator starts, or unpublish one at a set time. From a
+dashboard button, a script or an automation.
+[Actions](https://github.com/jcassar/ha-joomla/blob/main/docs/actions.md)
 
-### Events
+**🔒 It goes through the front door.** Home Assistant reads the site through Joomla's own Web Services API, with
+its own user's API token, and Joomla checks that user's permissions on every request. The plugin only calls Home
+Assistant's webhook, which takes calls from your LAN only.
+[Security](https://github.com/jcassar/ha-joomla/blob/main/docs/security.md)
 
-Each plugin event updates its event entity (the event's details are its attributes) and is fired on Home
-Assistant's bus as `joomla_event`, with `type`, `entry_id`, `site`, `time` and the details.
+## Safe to try
 
-| Event entity | Event types | Details |
-| --- | --- | --- |
-| Sign-ins | `login`, `login_failed`, `logout` (off by default) | `username`, `client` (site or administrator), `ip`; `reason` for a failure |
-| Content | `article_added`, `article_updated`, `article_published`, `article_unpublished`, `article_archived`, `article_trashed`, `article_deleted` | `article_id`, `title`, `by` (who), `client` |
-| Users | `user_registered` (a visitor signed up), `user_added` (an administrator), `user_deleted` | `user_id`, `username`, `name`, `needs_activation` |
-| Contact form | `contact_submitted` | `contact`, `from_name`, `from_email`, `subject`, `message` (can be turned off) |
-| System | `joomla_updated`, `extension_installed`, `extension_updated`, `extension_uninstalled`, `config_saved`, `test` | versions, extension name and type, `offline`, `debug` |
+- **Free and open source.** GPL v3, no account, nothing leaves your network.
+- **Look before you touch.** Give its user the **Manager** group and it reads articles and users; only a **Super
+  User** may take the site offline. What the token may not read simply does not show up.
+- **It never gets in the site's way.** The plugin sends its events after the page is done; if Home Assistant is
+  down, the site carries on and the plugin writes a line to its log.
+- **Easy to remove.** Delete the integration and its device and entities go with it. Disable the plugin, or the
+  token on the Joomla user, and the two stop talking.
 
-Sign-ins through the API, Home Assistant's own among them, are never sent.
+> **This is not part of the Home Assistant or Joomla projects.** It is a community project, not made, endorsed or
+> supported by either, and it comes as-is, without warranty. Joomla! is a trademark of Open Source Matters, Inc.
 
-### Actions
+## Get it
 
-- **`joomla.create_article`**: `title`, `text` (HTML), and optionally `category_id` (2, Uncategorised, by default),
-  `state`, `featured`, `language`, `alias`, `note`. Returns `article_id`.
-- **`joomla.set_article_state`**: `article_id` and `state` (published, unpublished, archived or trashed).
+You need Home Assistant 2026.2 or newer, and a Joomla site on your LAN (built and tested on Joomla 6.2).
 
-Both take `config_entry_id` when more than one site is set up. Joomla checks the token's user's permissions in the
-article's category.
+[![Open this repository in the Marketplace of your Home Assistant.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jcassar&repository=ha-joomla&category=integration)
 
-### Examples
+1. **In Joomla**, make a `homeassistant` user (Super User for the maintenance switch, Manager otherwise), sign in
+   as that user, and copy the token from **Edit Account → Joomla API Token**.
+2. **Install** Joomla from the Marketplace of your Home Assistant (or HACS → ⋮ → Custom repositories →
+   `https://github.com/jcassar/ha-joomla`, Integration), and restart Home Assistant.
+3. **Add the integration**: Settings → Devices & services → Add integration → **Joomla**. Enter the site's address
+   (for example `http://192.168.1.10`) and the token. The last screen shows the **webhook address**: copy it.
+4. **In Joomla**, install the plugin zip (System → Install → Extensions), open **System - Home Assistant**, paste
+   the webhook address, enable it and save. Joomla says "Home Assistant received the test event."
 
-A failed administrator sign-in on the phone:
+Done. Your site is in Settings → Devices & services → Joomla.
+[Installation and setup, step by step](https://github.com/jcassar/ha-joomla/blob/main/docs/installation.md)
 
-```yaml
-triggers:
-  - trigger: event
-    event_type: joomla_event
-    event_data:
-      type: login_failed
-      client: administrator
-actions:
-  - action: notify.mobile_app_phone
-    data:
-      title: "Joomla: failed sign-in"
-      message: "{{ trigger.event.data.username }} from {{ trigger.event.data.ip }}"
-```
+## More
 
-A notice on the site when the generator starts, and the site offline during the nightly backup:
-
-```yaml
-actions:
-  - action: joomla.create_article
-    data:
-      title: "Power outage"
-      text: "<p>The generator started at {{ now().strftime('%H:%M') }}.</p>"
-      featured: true
-```
-
-```yaml
-actions:
-  - action: switch.turn_on
-    target:
-      entity_id: switch.my_site_site_offline
-```
-
-## Development
-
-The integration's tests run in GitHub Actions (Home Assistant's test harness does not run on Windows):
-`pytest` against a fake Joomla API, `hassfest`, a PHP lint of the plugin, and an end-to-end run that installs a real
-Joomla 6.2.2 on MySQL, installs the plugin from its zip, and checks the client's readings and changes and every
-plugin event against it (`tests/e2e/`).
-
-Change the plugin's version in both `homeassistant.xml` and `HomeAssistant::VERSION`; `tools/build_plugin.py`
-refuses to build when they differ.
-
-## License
-
-GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).
-
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
-License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
-version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-Copyright (c) 2026 Cassar & Son Industries L.L.C.
-SPDX-License-Identifier: GPL-3.0-or-later
+- **Something not working?** The [troubleshooting page](https://github.com/jcassar/ha-joomla/blob/main/docs/troubleshooting.md)
+  covers the usual suspects; for the rest, [open an issue](https://github.com/jcassar/ha-joomla/issues).
+- **Documentation:** [entities](https://github.com/jcassar/ha-joomla/blob/main/docs/entities.md),
+  [events](https://github.com/jcassar/ha-joomla/blob/main/docs/events.md),
+  [actions](https://github.com/jcassar/ha-joomla/blob/main/docs/actions.md),
+  [installation](https://github.com/jcassar/ha-joomla/blob/main/docs/installation.md),
+  [security](https://github.com/jcassar/ha-joomla/blob/main/docs/security.md).
+- **The Joomla side:** the plugin, in
+  [`joomla/plg_system_homeassistant/`](https://github.com/jcassar/ha-joomla/tree/main/joomla/plg_system_homeassistant).
+- **Contributing:** start with the [development guide](https://github.com/jcassar/ha-joomla/blob/main/docs/development.md).
+- **License:** [GPL v3 or later](https://github.com/jcassar/ha-joomla/blob/main/LICENSE). Copyright (c) 2026
+  Cassar & Son Industries L.L.C.
