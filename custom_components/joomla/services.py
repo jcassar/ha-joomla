@@ -113,9 +113,9 @@ async def _create_article(call: ServiceCall) -> ServiceResponse:
         "state": ARTICLE_STATES[call.data[ATTR_STATE]],
         "featured": 1 if call.data[ATTR_FEATURED] else 0,
         "language": call.data[ATTR_LANGUAGE],
+        # Empty: Joomla makes it from the title (and reads the key without checking it is there).
+        "alias": call.data.get(ATTR_ALIAS) or "",
     }
-    if call.data.get(ATTR_ALIAS):
-        fields["alias"] = call.data[ATTR_ALIAS]
     if call.data.get(ATTR_NOTE):
         fields["note"] = call.data[ATTR_NOTE]
     try:

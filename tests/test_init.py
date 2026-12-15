@@ -5,10 +5,8 @@ Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any
 
-from freezegun.api import FrozenDateTimeFactory
 import pytest
 
 from homeassistant.config_entries import ConfigEntryState
@@ -16,22 +14,14 @@ from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UN
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.joomla.api import JoomlaClient, normalize_url
-from custom_components.joomla.const import DOMAIN, EVENT_JOOMLA, SCAN_INTERVAL
+from custom_components.joomla.const import DOMAIN, EVENT_JOOMLA
 from custom_components.joomla.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import TOKEN, WEBHOOK_ID, FakeJoomla, entry_data
-
-NOW = "2026-12-15 12:00:00+00:00"
-
-
-@pytest.fixture(autouse=True)
-def _now(freezer: FrozenDateTimeFactory) -> None:
-    freezer.move_to(NOW)
-
 
 def _state(hass: HomeAssistant, entity_id: str) -> str:
     state = hass.states.get(entity_id)
@@ -39,9 +29,9 @@ def _state(hass: HomeAssistant, entity_id: str) -> str:
     return state.state
 
 
-async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
-    freezer.tick(SCAN_INTERVAL + timedelta(seconds=1))
-    async_fire_time_changed(hass)
+async def _poll(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """One poll, as the 5-minute timer would make it."""
+    await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
 
 
@@ -105,36 +95,36 @@ async def test_nothing_readable(hass: HomeAssistant, joomla: FakeJoomla, config_
 
 
 async def test_site_down_and_back(
-    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla
 ) -> None:
     """The site stops answering: its entities go unavailable, the API sensor turns off; then it comes back."""
     joomla.down = True
-    await _poll(hass, freezer)
+    await _poll(hass, setup_integration)
     assert _state(hass, "sensor.cassar_farms_published_articles") == STATE_UNAVAILABLE
     assert _state(hass, "binary_sensor.cassar_farms_api") == STATE_OFF
     joomla.down = False
-    await _poll(hass, freezer)
+    await _poll(hass, setup_integration)
     assert _state(hass, "sensor.cassar_farms_published_articles") == "2"
     assert _state(hass, "binary_sensor.cassar_farms_api") == STATE_ON
 
 
 async def test_section_lost_later(
-    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla
 ) -> None:
     """A section that becomes unreadable makes its entities unavailable, not the others."""
     joomla.status["config"] = 403
-    await _poll(hass, freezer)
+    await _poll(hass, setup_integration)
     assert _state(hass, "switch.cassar_farms_site_offline") == STATE_UNAVAILABLE
     assert _state(hass, "binary_sensor.cassar_farms_debug_mode") == STATE_UNAVAILABLE
     assert _state(hass, "sensor.cassar_farms_users") == "3"
 
 
 async def test_token_refused(
-    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla
 ) -> None:
     """A refused token starts re-authentication."""
     joomla.token_ok = False
-    await _poll(hass, freezer)
+    await _poll(hass, setup_integration)
     flows = hass.config_entries.flow.async_progress()
     assert [f["context"]["source"] for f in flows] == ["reauth"]
 
@@ -198,7 +188,7 @@ async def test_create_article(hass: HomeAssistant, setup_integration: MockConfig
     posted = [data for method, url, data in joomla.requests if method == "POST"]
     assert posted == [
         {"title": "Power is back", "articletext": "<p>14:05</p>", "catid": 2, "state": 1, "featured": 1,
-         "language": "*"}
+         "language": "*", "alias": ""}
     ]
     await hass.async_block_till_done()
     assert _state(hass, "sensor.cassar_farms_published_articles") == "3"

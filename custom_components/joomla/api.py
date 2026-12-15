@@ -168,7 +168,7 @@ class JoomlaClient:
 
     async def async_count(self, path: str, filters: dict[str, Any] | None = None) -> int:
         """How many items a list has, with these filters (filter[...] parameters)."""
-        params: dict[str, Any] = {"page[limit]": 1}
+        params: dict[str, Any] = {"page[offset]": 0, "page[limit]": 1}
         for key, value in (filters or {}).items():
             params[f"filter[{key}]"] = value
         return _total(await self._request("GET", path, params))
@@ -183,7 +183,8 @@ class JoomlaClient:
         extra: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         """The first items of a list."""
-        params: dict[str, Any] = {"page[limit]": limit}
+        # page[offset] given, as Joomla's list view reads it without checking (a PHP warning in its log otherwise).
+        params: dict[str, Any] = {"page[offset]": 0, "page[limit]": limit}
         for key, value in (filters or {}).items():
             params[f"filter[{key}]"] = value
         if ordering:
@@ -221,6 +222,16 @@ class JoomlaClient:
             raise JoomlaConnectionError("the new article was not returned")
         return {"id": item.get("id"), **(item.get("attributes") or {})}
 
+    async def async_get_article(self, article_id: int) -> dict[str, Any]:
+        """One article as {"id": ..., **attributes}; JoomlaNotFoundError when there is none."""
+        data = await self._request("GET", f"content/articles/{int(article_id)}")
+        item = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(item, dict):
+            raise JoomlaConnectionError("the article was not returned")
+        return {"id": item.get("id"), **(item.get("attributes") or {})}
+
     async def async_update_article(self, article_id: int, fields: dict[str, Any]) -> None:
-        """Changes some of an article's fields."""
+        """Changes some of an article's fields. The article is looked up first: Joomla answers a PATCH of a missing
+        article with a 400 about its check-out, not a 404."""
+        await self.async_get_article(article_id)
         await self._request("PATCH", f"content/articles/{int(article_id)}", body=fields)

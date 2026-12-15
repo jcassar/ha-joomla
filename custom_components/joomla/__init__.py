@@ -83,7 +83,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: JoomlaConfigEntry) -> b
 
 
 def _clean(value: Any, depth: int = 0) -> Any:
-    """A webhook value made safe to keep: plain types only, texts cut to MAX_TEXT, lists to 50 items."""
+    """A webhook value made safe to keep: plain types only, texts cut to MAX_TEXT, lists and mappings to 50 items, and
+    nothing nested deeper than the details' own lists and mappings (deeper ones become text)."""
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, str):
@@ -118,7 +119,7 @@ async def _handle_webhook(hass: HomeAssistant, webhook_id: str, request: web.Req
     if not isinstance(event_type, str) or not event_type or len(event_type) > 64:
         return web.json_response({"ok": False, "error": "no event"}, status=HTTPStatus.BAD_REQUEST)
     data = payload.get("data")
-    details = _clean(data, 1) if isinstance(data, dict) else {}
+    details = _clean(data) if isinstance(data, dict) else {}
     attributes: dict[str, Any] = {
         **details,
         "site": _clean(payload.get("site")),

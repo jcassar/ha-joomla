@@ -8,7 +8,7 @@ Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 import math
 import re
@@ -55,13 +55,16 @@ class FakeJoomla:
             {"id": 5, "title": "Spam", "alias": "spam", "state": -2, "featured": 0,
              "publish_up": "2026-01-01 00:00:00", "hits": 0, "catid": 2},
         ]
+        def ago(hours: float) -> str:
+            return (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+
         self.users: list[dict[str, Any]] = [
             {"id": 42, "username": "homeassistant", "block": 0, "activation": "",
-             "registerDate": "2026-01-01 00:00:00", "lastvisitDate": "2026-12-15 11:00:00"},
+             "registerDate": ago(24 * 300), "lastvisitDate": ago(1)},
             {"id": 43, "username": "jp", "block": 0, "activation": "",
-             "registerDate": "2026-12-15 06:00:00", "lastvisitDate": "2026-12-15 06:30:00"},
+             "registerDate": ago(6), "lastvisitDate": ago(5.5)},
             {"id": 44, "username": "pending", "block": 1, "activation": "abc123",
-             "registerDate": "2026-12-15 07:00:00", "lastvisitDate": None},
+             "registerDate": ago(5), "lastvisitDate": None},
         ]
         self.config: dict[str, Any] = {"offline": False, "sitename": "Cassar Farms", "debug": False, "caching": 0}
         self.version = "6.2.2"
@@ -144,6 +147,14 @@ class FakeJoomla:
                 method, url, json={"data": {"type": "articles", "id": str(article["id"]),
                                             "attributes": {k: v for k, v in article.items() if k != "id"}}}
             )
+        if (m := re.fullmatch(r"content/articles/(\d+)", path)) and method == "GET":
+            for article in self.articles:
+                if article["id"] == int(m.group(1)):
+                    return AiohttpClientMockResponse(
+                        method, url, json={"data": {"type": "articles", "id": m.group(1),
+                                                    "attributes": {k: v for k, v in article.items() if k != "id"}}}
+                    )
+            return _error(HTTPStatus.NOT_FOUND, "Resource not found")
         if (m := re.fullmatch(r"content/articles/(\d+)", path)) and method == "PATCH":
             for article in self.articles:
                 if article["id"] == int(m.group(1)):

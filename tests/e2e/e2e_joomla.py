@@ -125,11 +125,12 @@ async def main() -> None:
         # ---- changes ---------------------------------------------------------------------------------------------
         first = await client.async_create_article(
             {"title": "Power is back", "articletext": "<p>14:05</p>", "catid": 2, "state": 1, "featured": 1,
-             "language": "*"}
+             "language": "*", "alias": ""}
         )
         check(str(first.get("id", "")).isdigit(), f"article created ({first.get('id')})")
         second = await client.async_create_article(
-            {"title": "Draft", "articletext": "<p>x</p>", "catid": 2, "state": 0, "featured": 0, "language": "*"}
+            {"title": "Draft", "articletext": "<p>x</p>", "catid": 2, "state": 0, "featured": 0, "language": "*",
+             "alias": ""}
         )
         articles = await _read_articles(client)
         check(articles["published"] == 1 and articles["unpublished"] == 1 and articles["featured"] == 1,
