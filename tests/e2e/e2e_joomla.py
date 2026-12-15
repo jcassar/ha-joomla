@@ -168,6 +168,13 @@ async def main() -> None:
         home_item = next((m for m in site["menu"] if m.get("home")), None)
         check(home_item is not None and home_item["kind"] == "featured",
               f"the site's main menu, with its Home item ({site['menu']})")
+        listed_modules = await client.async_list("modules/site", limit=50)
+        print("PROBE modules listed:", [{k: m.get(k) for k in ("id", "title", "position", "module", "published",
+                                         "access", "pages", "ordering")} for m in listed_modules])
+        if listed_modules:
+            probe = next((m for m in listed_modules if m.get("module") == "mod_menu"), listed_modules[0])
+            print("PROBE module item:", await client.async_get(f"modules/site/{probe['id']}"))
+        print("PROBE card modules:", site.get("modules"))
         check(isinstance(site["colors"], dict) and "description" in site, f"the home page read for its look ({site['logo']}, {site['colors']})")
 
         await client.async_update_article(int(second["id"]), {"state": -2})

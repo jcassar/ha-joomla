@@ -12,6 +12,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from html.parser import HTMLParser
 import json
 import re
@@ -232,15 +233,13 @@ def _params(value: Any) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-async def _read_menu(client: JoomlaClient, base: str) -> list[dict[str, Any]]:
-    """The site's main menu (the one holding the home page's item), as its items in their order: published, with
-    what each opens. Empty when the token may not read the menus."""
-    items = await client.async_list("menus/site/items", limit=200, ordering="a.lft", direction="ASC")
+async def _read_menus(client: JoomlaClient, base: str) -> tuple[str | None, dict[str, list[dict[str, Any]]]]:
+    """The site's menus, each as its items in their order (published, with what each opens), and which one is the
+    main menu (the one holding the home page's item). Empty when the token may not read the menus."""
+    items = await client.async_list("menus/site/items", limit=500, ordering="a.lft", direction="ASC")
     items = [i for i in items if _int(i.get("published")) == 1]
     home = next((i for i in items if _int(i.get("home")) == 1), None)
-    if home is not None:
-        items = [i for i in items if i.get("menutype") == home.get("menutype")]
-    menu = []
+    menus: dict[str, list[dict[str, Any]]] = {}
     for item in items:
         params = _params(item.get("params"))
         if params is not None and _int(params.get("menu_show")) == 0:
@@ -255,7 +254,7 @@ async def _read_menu(client: JoomlaClient, base: str) -> list[dict[str, Any]]:
                 full = await _optional(client.async_get(f"menus/site/items/{_int(item.get('id'))}"), {})
                 params = _params(full.get("params"))
             target["categories"] = _id_list((params or {}).get("featured_categories"))
-        menu.append({
+        menus.setdefault(str(item.get("menutype") or ""), []).append({
             "id": _int(item.get("id")),
             "title": str(item.get("title") or ""),
             "level": _int(item.get("level")) or 1,
@@ -263,7 +262,88 @@ async def _read_menu(client: JoomlaClient, base: str) -> list[dict[str, Any]]:
             "home": _int(item.get("home")) == 1,
             **target,
         })
-    return menu
+    return (str(home.get("menutype")) if home is not None else None), menus
+
+
+# Module types the card draws itself; any other is shown by its title, with a link to the site.
+MODULE_KINDS = {
+    "mod_custom": "custom",
+    "mod_menu": "menu",
+    "mod_login": "login",
+    "mod_articles_latest": "latest",
+    "mod_articles_popular": "popular",
+    "mod_articles_category": "latest",
+    "mod_articles_news": "news",
+    "mod_articles": "latest",
+}
+# Positions the card has no place for (the template's own, or Joomla's debug output).
+MODULE_SKIP = {"debug", "error-403", "error-404", "error-500", "offline"}
+# Module types that draw nothing the card can show (the footer's own line, breadcrumbs, search boxes...).
+MODULE_TYPES_SKIP = {"mod_footer", "mod_breadcrumbs", "mod_finder", "mod_search", "mod_languages"}
+
+
+def _module(item: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """A site module as the card draws it: where, for whom, on which pages and what. None when it is not shown."""
+    if _int(item.get("published")) != 1 or not online(item, now):
+        return None
+    position = str(item.get("position") or "")
+    kind_name = str(item.get("module") or "")
+    if not position or position in MODULE_SKIP or kind_name in MODULE_TYPES_SKIP:
+        return None
+    params = _params(item.get("params")) or {}
+    # Which pages: assignment 0 all, 1 only the assigned menu items, -1 all but them; "-" (or nothing) none.
+    assignment = item.get("assignment")
+    assigned = sorted({abs(n) for v in (item.get("assigned") or []) if (n := _int(v))})
+    if assignment in ("-", None, ""):
+        return None
+    pages = {0: "all", 1: "only", -1: "except"}.get(_int(assignment), "all")
+    kind = MODULE_KINDS.get(kind_name, "other")
+    module: dict[str, Any] = {
+        "id": _int(item.get("id")),
+        "title": str(item.get("title") or ""),
+        "show_title": _int(item.get("showtitle")) != 0,
+        "position": position,
+        "ordering": _int(item.get("ordering")) or 0,
+        "access": _int(item.get("access")),
+        "pages": pages,
+        "assigned": assigned,
+        "kind": kind,
+    }
+    if kind == "custom":
+        module["html"] = str(item.get("content") or "")[:SITE_TEXT_MAX]
+    elif kind == "menu":
+        module["menutype"] = str(params.get("menutype") or "")
+        module["start_level"] = _int(params.get("startLevel")) or 1
+        module["end_level"] = _int(params.get("endLevel")) or 0
+    elif kind in ("latest", "popular", "news"):
+        module["count"] = _int(params.get("count")) or 5
+        module["categories"] = _id_list(params.get("catid"))
+        module["featured"] = str(params.get("show_featured") or "")
+    return module
+
+
+async def _read_modules(client: JoomlaClient) -> list[dict[str, Any]]:
+    """The site's modules the card can place, in their order: what each shows is on the module alone (its text,
+    its settings, its pages), read for the published ones."""
+    listed = await client.async_list("modules/site", limit=200, ordering="a.ordering", direction="ASC")
+    wanted = [
+        m for m in listed
+        if _int(m.get("published")) == 1 and str(m.get("position") or "") not in ("", *MODULE_SKIP)
+        and str(m.get("module") or "") not in MODULE_TYPES_SKIP
+    ]
+    items = await asyncio.gather(
+        *(_optional(client.async_get(f"modules/site/{_int(m.get('id'))}"), None) for m in wanted)
+    )
+    now = dt_util.utcnow()
+    modules = []
+    for listed_item, item in zip(wanted, items, strict=True):
+        if item is None:
+            continue
+        module = _module({**listed_item, **item}, now)
+        if module is not None:
+            modules.append(module)
+    modules.sort(key=lambda m: (m["position"], m["ordering"]))
+    return modules
 
 
 async def _optional(coro: Any, default: Any) -> Any:
@@ -280,14 +360,15 @@ async def _optional(coro: Any, default: Any) -> Any:
 async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
     client: JoomlaClient = coordinator.client
     base = client.url
-    articles, categories, users, home, menu = await asyncio.gather(
+    articles, categories, users, home, (main_menu, menus), modules = await asyncio.gather(
         client.async_list(
             "content/articles", {"state": 1}, limit=SITE_ARTICLES, ordering="a.publish_up", direction="DESC"
         ),
         _optional(client.async_list("content/categories", limit=200, ordering="a.lft", direction="ASC"), []),
         _optional(client.async_list("users", limit=200), []),
         _optional(client.async_get_page(), ""),
-        _optional(_read_menu(client, base), []),
+        _optional(_read_menus(client, base), (None, {})),
+        _optional(_read_modules(client), []),
     )
     cats = {
         cid: {"id": cid, "title": str(c.get("title") or ""), "level": _int(c.get("level")) or 1}
@@ -318,7 +399,9 @@ async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
         "url": base,
         **parse_home_page(home, base),
         "categories": [c for c in cats.values() if c["id"] in used],
-        "menu": menu,
+        "menu": menus.get(main_menu or "", []),
+        "menus": menus,
+        "modules": modules,
         "articles": shown,
         "left_out": left_out,
     }
