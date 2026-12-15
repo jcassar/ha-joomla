@@ -74,6 +74,41 @@ function styleSize(style) {
   return out;
 }
 
+/** The layout styles an article keeps: columns (grid, flex), sizes, spacing, alignment, text and colours. Nothing
+ *  that loads (url(), image-set), places outside the article (position, z-index, transform) or runs (expression). */
+const STYLE_KEEP = new Set([
+  "display", "grid-template-columns", "grid-template-rows", "grid-auto-rows", "grid-auto-columns", "grid-auto-flow",
+  "grid-column", "grid-row", "grid-area", "grid-template-areas", "gap", "row-gap", "column-gap", "grid-gap",
+  "grid-row-gap", "grid-column-gap", "flex", "flex-direction", "flex-wrap", "flex-flow", "flex-grow", "flex-shrink",
+  "flex-basis", "justify-content", "justify-items", "justify-self", "align-items", "align-content", "align-self",
+  "place-items", "place-content", "order", "columns", "column-count", "column-width", "width", "max-width",
+  "min-width", "height", "max-height", "min-height", "padding", "padding-top", "padding-right", "padding-bottom",
+  "padding-left", "margin", "margin-top", "margin-right", "margin-bottom", "margin-left", "text-align",
+  "vertical-align", "float", "clear", "font-size", "font-weight", "font-style", "line-height", "text-decoration",
+  "text-transform", "letter-spacing", "white-space", "color", "background-color", "border", "border-top",
+  "border-right", "border-bottom", "border-left", "border-color", "border-style", "border-width", "border-radius",
+  "border-collapse", "list-style-type", "box-sizing", "overflow", "overflow-x", "overflow-y",
+]);
+const DISPLAY_KEEP = new Set(["block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid",
+  "table", "table-row", "table-cell", "list-item", "none"]);
+
+/** An element's style, cleaned to the kept properties with plain values (numbers, units, keywords, colours,
+ *  repeat()/minmax()/calc()/rgb()...): no url(), no escapes, no comments. "" when nothing is kept. */
+function cleanStyle(style) {
+  const out = [];
+  for (const part of String(style || "").split(";")) {
+    const i = part.indexOf(":");
+    if (i < 0) continue;
+    const name = part.slice(0, i).trim().toLowerCase();
+    const value = part.slice(i + 1).trim().replace(/\s*!important$/i, "");
+    if (!STYLE_KEEP.has(name) || !value || value.length > 200) continue;
+    if (!/^[\w\s.,%#()/+*'"-]+$/.test(value) || /url|image|expression|attr|var|env|\\|\/\*/i.test(value)) continue;
+    if (name === "display" && !DISPLAY_KEEP.has(value.toLowerCase())) continue;
+    out.push(`${name}: ${value}`);
+  }
+  return out.join("; ");
+}
+
 /** The article's HTML as a fragment of safe nodes only. */
 function cleanHtml(html, base) {
   const doc = new DOMParser().parseFromString(`<body>${html || ""}</body>`, "text/html");
@@ -101,6 +136,9 @@ function cleanHtml(html, base) {
           el.setAttribute(name, raw.slice(0, 300));
         }
       }
+      // Its layout style, cleaned (a picture's width and height are read from it below too).
+      const style = cleanStyle(node.getAttribute("style"));
+      if (style) el.setAttribute("style", style);
       if (tag === "a") { el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); }
       if (tag === "img") {
         el.setAttribute("loading", "lazy");
@@ -210,15 +248,75 @@ class JoomlaCard extends HTMLElement {
   /** The site's menu items the card's access level sees, in the site's order (none: the card makes its own menu
    *  of the categories). */
   get _menu() {
+    return (this._site?.menu || []).filter((m) => this._sees(m.access));
+  }
+
+  /** Whether the card's access level sees an item of this access level. */
+  _sees(access) {
     const levels = ACCESS[this._config?.access || "registered"];
-    return (this._site?.menu || []).filter((m) => !levels || levels.includes(m.access));
+    return !levels || levels.includes(access);
+  }
+
+  /** Every menu's items the card's access level sees: a menu module's link may lead to any of them. */
+  get _allMenuItems() {
+    return Object.values(this._site?.menus || {}).flat().filter((m) => this._sees(m.access));
   }
 
   /** The menu item shown now: the one chosen, else the home page's (else the first that lists articles). */
   get _menuItem() {
     const menu = this._menu;
-    return menu.find((m) => m.id === this._ui.menu)
+    return this._allMenuItems.find((m) => m.id === this._ui.menu) || menu.find((m) => m.id === this._ui.menu)
       || menu.find((m) => m.home) || menu.find((m) => ["featured", "category", "all"].includes(m.kind)) || null;
+  }
+
+  /** The site's modules in a position, as the page now shows them: for the card's access level, and on this page
+   *  (the module's menu assignment). The main menu's own module is the header's menu, so not repeated. */
+  _modules(...positions) {
+    const page = this._menuItem?.id;
+    const main = this._site?.main_menu;
+    return (this._site?.modules || []).filter((m) => {
+      if (!positions.includes(m.position) || !this._sees(m.access)) return false;
+      if (m.kind === "menu" && m.position === "menu" && main && m.menutype === main) return false;
+      if (m.pages === "only") return page != null && m.assigned.includes(page);
+      if (m.pages === "except") return page == null || !m.assigned.includes(page);
+      return true;
+    });
+  }
+
+  /** One module, drawn as Cassiopeia's card style: its title (when shown) over what it shows. */
+  _moduleHtml(m) {
+    const s = this._site;
+    let body = "";
+    if (m.kind === "custom") {
+      body = `<div class="text" data-module="${m.id}"></div>`;
+    } else if (m.kind === "menu") {
+      const items = (s.menus?.[m.menutype] || []).filter((i) => this._sees(i.access)
+        && i.level >= m.start_level && (!m.end_level || i.level <= m.end_level));
+      const current = this._menuItem?.id;
+      body = items.length ? `<ul class="mod-menu">${items.map((i) => `<li class="level-${i.level - m.start_level + 1}">
+        <a href="#" data-go="menu:${i.id}" class="${i.id === current ? "active" : ""}">${esc(i.title)}${i.kind === "link" ? " ↗" : ""}</a></li>`).join("")}</ul>` : "";
+    } else if (m.kind === "login") {
+      body = `<a class="btn" href="${esc(s.url)}/index.php?option=com_users&amp;view=login" target="_blank"
+        rel="noopener noreferrer">Sign in on the site ↗</a>`;
+    } else if (["latest", "popular", "news"].includes(m.kind)) {
+      let list = this._articles.filter((a) => !m.categories.length || m.categories.includes(a.catid));
+      if (m.featured === "only" || m.featured === "1") list = list.filter((a) => a.featured);
+      if (m.featured === "hide" || m.featured === "0") list = list.filter((a) => !a.featured);
+      if (m.kind === "popular") list = [...list].sort((a, b) => b.hits - a.hits);
+      list = list.slice(0, m.count);
+      body = list.length ? `<ul class="mod-list">${list.map((a) => `<li><a href="#" data-go="article:${a.id}">${esc(a.title)}</a></li>`).join("")}</ul>` : "";
+    } else {
+      body = `<a href="${esc(s.url)}/" target="_blank" rel="noopener noreferrer">Open on the site ↗</a>`;
+    }
+    if (!body) return "";
+    return `<div class="module module-${esc(m.kind)}">
+      ${m.show_title && m.title ? `<h3 class="module-title">${esc(m.title)}</h3>` : ""}
+      <div class="module-body">${body}</div></div>`;
+  }
+
+  /** The modules of some positions, one after the other. */
+  _position(...positions) {
+    return this._modules(...positions).map((m) => this._moduleHtml(m)).join("");
   }
 
   /** The blog's list: what the menu item shows (Featured Articles: the featured ones, of its categories when it
@@ -238,8 +336,9 @@ class JoomlaCard extends HTMLElement {
     if (item?.kind === "featured") {
       const featured = list.filter((a) => a.featured && (!item.categories?.length || item.categories.includes(a.catid)));
       if (featured.length) return featured;
-      // Nothing featured for it: the category of the same name (a "Home" item, a "Home" category), else nothing,
-      // never every article.
+      // Nothing featured for it: nothing, as on the site, whose modules fill the page; without them (the token may
+      // not read the modules), the category of the same name (a "Home" item, a "Home" category). Never every article.
+      if (this._site.modules?.length) return [];
       const name = item.title.trim().toLowerCase();
       const same = (this._site.categories || []).find((c) => c.title.trim().toLowerCase() === name);
       return same ? list.filter((a) => a.catid === same.id) : [];
@@ -265,7 +364,7 @@ class JoomlaCard extends HTMLElement {
     if (what === "home") this._ui = { ...this._ui, menu: null, category: null, article: null, q: "", shown: this._config.per_page };
     else if (what === "category") this._ui = { ...this._ui, category: n, article: null, q: "", shown: this._config.per_page };
     else if (what === "menu") {
-      const item = this._menu.find((m) => m.id === n);
+      const item = this._allMenuItems.find((m) => m.id === n);
       if (!item) return;
       if (item.kind === "link") { window.open(item.url, "_blank", "noopener,noreferrer"); return; }
       this._ui = { ...this._ui, menu: n, category: null, q: "", shown: this._config.per_page,
@@ -321,8 +420,8 @@ class JoomlaCard extends HTMLElement {
     } else {
       const article = this._ui.article ? this._articles.find((a) => a.id === this._ui.article) : null;
       body = `${this._config.header === false ? "" : this._header(s)}
-        <main class="main">${article ? this._page(article) : this._blog()}</main>
-        <footer class="footer"><div>Copyright © ${new Date().getFullYear()} ${esc(s.title)}.</div>
+        ${this._layout(article ? this._page(article) : this._blog())}
+        <footer class="footer">${this._position("footer")}<div>Copyright © ${new Date().getFullYear()} ${esc(s.title)}.</div>
           ${this._leftOut(s)}
           <div class="muted"><a href="${esc(s.url)}/" target="_blank" rel="noopener noreferrer">Open the site</a>
           · <a href="#" data-go="reload">Read it again</a></div></footer>`;
@@ -333,6 +432,11 @@ class JoomlaCard extends HTMLElement {
       const a = this._articles.find((x) => x.id === Number(el.dataset.html));
       if (!a) continue;
       el.append(cleanHtml(el.dataset.part === "all" ? `${a.intro}${a.full}` : a.intro, s.url));
+    }
+    // The custom modules' text: cleaned nodes too.
+    for (const el of root.querySelectorAll("[data-module]")) {
+      const m = (s?.modules || []).find((x) => x.id === Number(el.dataset.module));
+      if (m) el.append(cleanHtml(m.html, s.url));
     }
     // A picture the browser cannot load (the site not reachable from it, or http on an https page): the logo
     // becomes the site's name, an article's picture goes away, never a broken image.
@@ -408,13 +512,34 @@ class JoomlaCard extends HTMLElement {
     return `<dl class="info"><dt class="sr">Details</dt>${rows}</dl>`;
   }
 
+  /** The template's layout: the top positions across, then the left sidebar, the content (between main-top and
+   *  main-bottom) and the right sidebar as three columns (one on a narrow card), then the bottom positions. */
+  _layout(content) {
+    const top = this._position("banner", "top-a", "top-b", "below-top", "menu", "search");
+    const left = this._position("sidebar-left");
+    const right = this._position("sidebar-right");
+    const known = new Set(["banner", "top-a", "top-b", "below-top", "menu", "search", "sidebar-left", "sidebar-right",
+      "main-top", "main-bottom", "bottom-a", "bottom-b", "footer", "breadcrumbs"]);
+    const other = [...new Set((this._site.modules || []).map((m) => m.position).filter((p) => !known.has(p)))];
+    const bottom = this._position("bottom-a", "bottom-b", ...other);
+    const cls = `${left ? " has-left" : ""}${right ? " has-right" : ""}`;
+    return `${top ? `<div class="positions top">${top}</div>` : ""}
+      <div class="columns${cls}">
+        ${left ? `<aside class="sidebar sidebar-left">${left}</aside>` : ""}
+        <main class="main">${this._position("main-top")}${content}${this._position("main-bottom")}</main>
+        ${right ? `<aside class="sidebar sidebar-right">${right}</aside>` : ""}
+      </div>
+      ${bottom ? `<div class="positions bottom">${bottom}</div>` : ""}`;
+  }
+
   _blog() {
     const all = this._list();
     const list = all.slice(0, this._ui.shown);
     const cat = this._ui.category ? (this._site.categories || []).find((c) => c.id === this._ui.category) : null;
     const heading = this._ui.q ? `Search: ${this._ui.q}` : cat ? cat.title : this._menuItem?.title || "Home";
     if (!list.length) {
-      return `<h1 class="page-title">${esc(heading)}</h1><div class="note">${this._ui.q ? "No article matches." : "No articles here yet."}</div>`;
+      const filled = !this._ui.q && this._modules("main-top", "main-bottom").length;
+      return `<h1 class="page-title">${esc(heading)}</h1>${filled ? "" : `<div class="note">${this._ui.q ? "No article matches." : "No articles here yet."}</div>`}`;
     }
     const items = list.map((a) => {
       const img = a.image_intro
@@ -465,7 +590,30 @@ const CSS = `
   .menu a.active, .menu a:hover { border-bottom-color: currentColor; }
   .search { margin-left: auto; padding: 4px 10px; border-radius: 4px; border: 1px solid #ccc; font: inherit;
     font-size: 0.9rem; min-width: 140px; background: #fff; color: #222; }
-  .main { padding: 16px 24px 24px; }
+  ha-card { container-type: inline-size; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 16px 24px 24px; }
+  .columns.has-left { grid-template-columns: minmax(170px, 1fr) minmax(0, 3fr); }
+  .columns.has-right { grid-template-columns: minmax(0, 3fr) minmax(170px, 1fr); }
+  .columns.has-left.has-right { grid-template-columns: minmax(160px, 1fr) minmax(0, 2.6fr) minmax(160px, 1fr); }
+  .main { min-width: 0; }
+  .positions { padding: 16px 24px 0; }
+  .positions.bottom { padding: 0 24px 16px; }
+  .module { border: 1px solid #dfe3e7; border-radius: 4px; background: var(--j-bg); margin-bottom: 16px; }
+  .main > .module { margin-top: 16px; }
+  .module-title { margin: 0; padding: 10px 14px; font-size: 1.1rem; border-bottom: 1px solid #dfe3e7;
+    background: rgba(0, 0, 0, 0.03); }
+  .module-body { padding: 12px 14px; overflow-wrap: anywhere; }
+  .module-body ul { list-style: none; margin: 0; padding: 0; }
+  .module-body li { padding: 4px 0; }
+  .mod-menu .level-2 { padding-left: 14px; } .mod-menu .level-3 { padding-left: 28px; }
+  .mod-menu a.active { font-weight: 600; }
+  .footer .module { background: transparent; border-color: rgba(255, 255, 255, 0.3); }
+  @container (max-width: 760px) {
+    .columns, .columns.has-left, .columns.has-right, .columns.has-left.has-right {
+      grid-template-columns: minmax(0, 1fr); padding: 12px 16px 16px; }
+    .columns .main { order: -1; }
+    .positions { padding: 12px 16px 0; }
+  }
   .page-title { font-size: 1.9rem; font-weight: 700; margin: 0.2em 0 0.6em; line-height: 1.2; }
   .blog { display: grid; gap: 20px; }
   .item { border: 1px solid #dfe3e7; border-radius: 4px; background: #fff; color: #22262a; overflow: hidden; }

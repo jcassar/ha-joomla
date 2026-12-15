@@ -94,6 +94,23 @@ async def test_site(
          "url": "https://example.org/wx"},
         {"id": 110, "title": "Everything", "level": 1, "access": 1, "home": False, "kind": "all"},
     ]
+    assert site["main_menu"] == "mainmenu"
+    assert [i["title"] for i in site["menus"]["footer"]] == ["Privacy"]
+    # The modules the card places, by position then order: not the unpublished, unassigned, scheduled, debug or
+    # footer-line ones, nor one that cannot be read.
+    assert site["modules"] == [
+        {"id": 26, "title": "Weather", "show_title": True, "position": "bottom-a", "ordering": 1, "access": 1,
+         "pages": "all", "assigned": [], "kind": "other"},
+        {"id": 110, "title": "Welcome", "show_title": True, "position": "main-bottom", "ordering": 1, "access": 1,
+         "pages": "only", "assigned": [101], "kind": "custom", "html": "<p>Hello</p>"},
+        {"id": 16, "title": "Login Form", "show_title": True, "position": "sidebar-left", "ordering": 1, "access": 1,
+         "pages": "all", "assigned": [], "kind": "login"},
+        {"id": 20, "title": "Latest", "show_title": True, "position": "sidebar-right", "ordering": 1, "access": 2,
+         "pages": "all", "assigned": [], "kind": "latest", "count": 3, "categories": [8], "featured": ""},
+        {"id": 1, "title": "Main Menu", "show_title": False, "position": "sidebar-right", "ordering": 2,
+         "access": 1, "pages": "except", "assigned": [104], "kind": "menu", "menutype": "mainmenu",
+         "start_level": 1, "end_level": 0},
+    ]
 
 
 async def test_site_cache(
@@ -121,6 +138,7 @@ async def test_site_parts_left_out(
     """No users (a Manager's token without them) and no home page: the articles are still shown."""
     joomla.status["users"] = 403
     joomla.status["menus"] = 403
+    joomla.status["modules"] = 403
     client = await hass_ws_client(hass)
     with patch(
         "custom_components.joomla.api.JoomlaClient.async_get_page", side_effect=JoomlaConnectionError("HTTP 500")
@@ -131,6 +149,8 @@ async def test_site_parts_left_out(
     assert site["articles"][0]["title"] == "Generator test on Saturday"
     assert site["articles"][0]["author"] is None
     assert site["menu"] == []  # the card makes its menu of the categories
+    assert site["modules"] == []
+    assert site["main_menu"] is None
 
 
 async def test_site_errors(

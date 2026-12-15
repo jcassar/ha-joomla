@@ -401,6 +401,7 @@ async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
         "categories": [c for c in cats.values() if c["id"] in used],
         "menu": menus.get(main_menu or "", []),
         "menus": menus,
+        "main_menu": main_menu,
         "modules": modules,
         "articles": shown,
         "left_out": left_out,

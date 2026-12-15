@@ -141,6 +141,35 @@ class FakeJoomla:
             {"id": 201, "menutype": "footer", "title": "Privacy", "type": "component", "link": f"{link}article&id=2",
              "level": 1, "published": 1, "access": 1, "home": 0, "lft": 20},
         ]
+        # The site's modules: listed without their text, settings or pages, which are on the module alone.
+        self.modules: list[dict[str, Any]] = [
+            {"id": 16, "title": "Login Form", "position": "sidebar-left", "module": "mod_login", "published": 1,
+             "access": 1, "ordering": 1, "showtitle": 1, "assignment": 0, "assigned": [], "params": {}},
+            {"id": 110, "title": "Welcome", "position": "main-bottom", "module": "mod_custom", "published": 1,
+             "access": 1, "ordering": 1, "showtitle": 1, "assignment": 1, "assigned": ["101"],
+             "content": "<p>Hello</p>", "params": '{"prepare_content":"0"}'},
+            {"id": 1, "title": "Main Menu", "position": "sidebar-right", "module": "mod_menu", "published": 1,
+             "access": 1, "ordering": 2, "showtitle": 0, "assignment": -1, "assigned": [-104],
+             "params": {"menutype": "mainmenu", "startLevel": "1", "endLevel": "0"}},
+            {"id": 20, "title": "Latest", "position": "sidebar-right", "module": "mod_articles_latest", "published": 1,
+             "access": 2, "ordering": 1, "showtitle": 1, "assignment": 0, "assigned": [],
+             "params": {"count": "3", "catid": ["8"], "show_featured": ""}},
+            {"id": 21, "title": "Footer", "position": "footer", "module": "mod_footer", "published": 1, "access": 1,
+             "ordering": 1, "showtitle": 0, "assignment": 0, "assigned": [], "params": {}},
+            {"id": 22, "title": "Nowhere", "position": "sidebar-left", "module": "mod_custom", "published": 1,
+             "access": 1, "ordering": 2, "showtitle": 1, "assignment": "-", "assigned": [], "content": "x"},
+            {"id": 23, "title": "Off", "position": "sidebar-left", "module": "mod_custom", "published": 0,
+             "access": 1, "ordering": 3, "showtitle": 1, "assignment": 0, "assigned": [], "content": "x"},
+            {"id": 24, "title": "Later", "position": "top-a", "module": "mod_custom", "published": 1, "access": 1,
+             "ordering": 1, "showtitle": 1, "assignment": 0, "assigned": [], "content": "x",
+             "publish_up": joomla_time(60)},
+            {"id": 25, "title": "Debug", "position": "debug", "module": "mod_custom", "published": 1, "access": 1,
+             "ordering": 1, "showtitle": 1, "assignment": 0, "assigned": [], "content": "x"},
+            {"id": 26, "title": "Weather", "position": "bottom-a", "module": "mod_weather", "published": 1,
+             "access": 1, "ordering": 1, "showtitle": 1, "assignment": 0, "assigned": []},
+            {"id": 27, "title": "Gone", "position": "bottom-b", "module": "mod_custom", "published": 1,
+             "access": 1, "ordering": 1, "showtitle": 1, "assignment": 0, "assigned": [], "content": "x"},
+        ]
         self.config: dict[str, Any] = {"offline": False, "sitename": "Cassar Farms", "debug": False, "caching": 0}
         self.version = "6.2.2"
         self.token = TOKEN
@@ -202,6 +231,7 @@ class FakeJoomla:
             "config": "config",
             "extensions": "extensions",
             "menus": "menus",
+            "modules": "modules",
         }.get(path.split("/", 1)[0], "")
         if section in self.status:
             return _error(self.status[section], "Not allowed" if self.status[section] == 403 else "Not found")
@@ -245,6 +275,16 @@ class FakeJoomla:
             for item in self.menu:
                 if item["id"] == int(m.group(1)):
                     return AiohttpClientMockResponse(method, url, json={"data": _resource("items", item)})
+            return _error(HTTPStatus.NOT_FOUND, "Resource not found")
+        if path == "modules/site" and method == "GET":
+            listed = ("id", "title", "position", "module", "published", "access", "ordering", "publish_up")
+            return self._list(method, url, [{k: m[k] for k in listed if k in m} for m in self.modules], "modules")
+        if (m := re.fullmatch(r"modules/site/(\d+)", path)) and method == "GET":
+            if m.group(1) == "27":
+                return _error(HTTPStatus.NOT_FOUND, "Resource not found")
+            for module in self.modules:
+                if module["id"] == int(m.group(1)):
+                    return AiohttpClientMockResponse(method, url, json={"data": _resource("modules", module)})
             return _error(HTTPStatus.NOT_FOUND, "Resource not found")
         if path == "users" and method == "GET":
             return self._list(method, url, self._users(url), "users")

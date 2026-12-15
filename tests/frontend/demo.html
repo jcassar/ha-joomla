@@ -22,6 +22,13 @@
   const now = Date.now();
   const iso = (min) => new Date(now + min * 60000).toISOString();
   const SITE = "https://picsum.photos";
+  const MENU = [
+    { id: 101, title: "Home", level: 1, access: 1, home: true, kind: "featured", categories: [] },
+    { id: 102, title: "Farming", level: 2, access: 1, home: false, kind: "featured", categories: [8] },
+    { id: 103, title: "Recipes", level: 1, access: 2, home: false, kind: "category", target: 9 },
+    { id: 104, title: "About us", level: 1, access: 1, home: false, kind: "article", target: 12 },
+    { id: 108, title: "Weather", level: 1, access: 1, home: false, kind: "link", url: "https://example.org/wx" },
+  ];
   const site = {
     entry_id: "demo", title: "Cassar Family Intranet", url: "http://192.168.103.2:82",
     logo: { src: "https://picsum.photos/seed/w3/140/140", alt: "Cassar Family Intranet" },
@@ -34,13 +41,22 @@
       { id: 9, title: "Recipes", level: 1 }],
     content_entity: "event.cassar_family_intranet_content",
     left_out: { scheduled: 1, expired: 0, category: 2 },
-    menu: [
-      { id: 101, title: "Home", level: 1, access: 1, home: true, kind: "featured", categories: [] },
-      { id: 102, title: "Farming", level: 2, access: 1, home: false, kind: "featured", categories: [8] },
-      { id: 103, title: "Recipes", level: 1, access: 2, home: false, kind: "category", target: 9 },
-      { id: 104, title: "About us", level: 1, access: 1, home: false, kind: "article", target: 12 },
-      { id: 108, title: "Weather", level: 1, access: 1, home: false, kind: "link", url: "https://example.org/wx" },
+    main_menu: "mainmenu",
+    modules: [
+      { id: 16, title: "Login Form", show_title: true, position: "sidebar-left", ordering: 1, access: 1, pages: "all",
+        assigned: [], kind: "login" },
+      { id: 110, title: "Welcome to W3 - The Cassar Family Intranet!", show_title: true, position: "main-bottom",
+        ordering: 1, access: 1, pages: "only", assigned: [101], kind: "custom",
+        html: '<p style="font-size: 18px; position: fixed; background: url(javascript:alert(1))">A module on Home only.</p>' },
+      { id: 1, title: "Main Menu", show_title: true, position: "sidebar-right", ordering: 1, access: 1, pages: "all",
+        assigned: [], kind: "menu", menutype: "mainmenu", start_level: 1, end_level: 0 },
+      { id: 20, title: "Latest Articles", show_title: true, position: "sidebar-right", ordering: 2, access: 1,
+        pages: "all", assigned: [], kind: "latest", count: 3, categories: [], featured: "" },
+      { id: 21, title: "Admins", show_title: true, position: "sidebar-right", ordering: 3, access: 3, pages: "all",
+        assigned: [], kind: "custom", html: "<p>hidden</p>" },
     ],
+    menu: MENU,
+    menus: { mainmenu: MENU },
     articles: [
       { id: 12, title: "Welcome to W3 - The Cassar Family Intranet!", featured: true, catid: 2, category: "Uncategorised",
         access: 1, published: iso(-60 * 24 * 120), author: "JP Cassar", hits: 120,
