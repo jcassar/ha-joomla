@@ -51,7 +51,8 @@ jobs:
           coverage: none
       - run: find joomla -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Manifest is well-formed XML
-        run: php -r 'exit(simplexml_load_file("joomla/plg_system_homeassistant/homeassistant.xml") ? 0 : 1);'
+        run: |
+          php -r 'exit(simplexml_load_file("joomla/plg_system_homeassistant/homeassistant.xml") ? 0 : 1);'
       - name: Language files parse
         run: |
           for f in joomla/plg_system_homeassistant/language/*/*.ini; do
