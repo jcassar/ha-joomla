@@ -1,0 +1,57 @@
+<!-- Copyright (c) 2026 Cassar & Son Industries L.L.C. SPDX-License-Identifier: GPL-3.0-or-later -->
+# The Joomla card: your site in a dashboard
+
+The integration brings its own card, **Joomla site** (`custom:joomla-card`): the site as a visitor sees it, inside
+Home Assistant, with its own look. Like Joomla's Cassiopeia template, it has:
+
+- **The site's header:** its logo, its tagline and its colours, read from the site's home page.
+- **A menu:** **Home** and one entry per category that has articles, plus a search box.
+- **The articles as a blog:** Home shows the featured articles (all of them when none is featured), a category its
+  own. Each article shows its intro picture, its details (author, category, date, hits), its intro text and **Read
+  more**.
+- **An article's page:** tap a title for its full text and picture, with a link to open it on the site.
+- **The site's footer.**
+
+Nothing to install for it: the integration loads the card in every dashboard. It reads the site when it opens, and
+again as soon as the site's **Content** event entity changes (an article added, changed, published or trashed), so
+a new article shows up within seconds when the [plugin](installation.md#3-joomla-the-plugin) is installed.
+
+## Add it
+
+Edit a dashboard → **Add card** → search for **Joomla site**, or paste:
+
+```yaml
+type: custom:joomla-card
+# access: registered   # which articles: registered (default: Public and Registered, as a signed-in member sees
+#                      # them), public (as a visitor who is not signed in) or all
+# per_page: 10         # articles before "More articles"
+# header: true         # false: the articles only, without the logo, tagline and menu
+# site: Cassar Family Intranet   # with several Joomla sites: the entry's title (or ID); the first one otherwise
+```
+
+In a **sections** view, give it the full width (`grid_options: {columns: full}`), or put it alone in a **Panel**
+view for the whole page.
+
+### Opening it on an article from elsewhere
+
+The card follows the page's address: `?joomla_article=12` opens article 12, `?joomla_category=8` category 8. For
+example, a button whose `tap_action` is `{action: navigate, navigation_path: "?joomla_article=12"}`.
+
+## What it shows, and what it does not
+
+- **The articles on the site now:** published, not scheduled for later, not expired, in a published category; the
+  newest 50. Which access levels it shows is the card's `access` setting: Joomla's API gives Home Assistant every
+  article its token's user may read, so the card does the sorting a visitor's sign-in would.
+- **Not the site's modules or menus:** the login form, custom modules and menu items are the template's, which the
+  API does not give. The menu is made of the categories instead.
+- **The articles' text is cleaned:** text, formatting, headings, lists, tables, quotes, links and pictures are kept;
+  scripts, frames, forms, styles and event attributes are dropped, and links open in a new tab. Content plugins'
+  tags (`{loadmodule ...}`) show as text.
+- **The pictures come from the site itself**, so the browser showing the dashboard must reach the site: on the LAN,
+  yes; through Home Assistant Cloud or another remote address, only if the site is reachable there too (and over
+  `https` when Home Assistant is).
+
+The card reads the site with the integration's token, so nothing new is needed in Joomla. The home page, for its
+look, is read without the token, as any visitor's browser reads it.
+
+[← Back to the README](../README.md)

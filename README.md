@@ -47,6 +47,10 @@ nightly backup or an update. Post an article when the generator starts, or unpub
 dashboard button, a script or an automation.
 [Actions](https://github.com/jcassar/ha-joomla/blob/main/docs/actions.md)
 
+**📰 Your site, inside a dashboard.** The **Joomla site** card shows the site as a visitor sees it: its logo,
+colours and menu, the articles as a blog, and each article's page. New articles appear within seconds.
+[Dashboard](https://github.com/jcassar/ha-joomla/blob/main/docs/dashboard.md)
+
 **🔒 It goes through the front door.** Home Assistant reads the site through Joomla's own Web Services API, with
 its own user's API token, and Joomla checks that user's permissions on every request. The plugin only calls Home
 Assistant's webhook, which takes calls from your LAN only.
@@ -88,6 +92,7 @@ Done. Your site is in Settings → Devices & services → Joomla.
 - **Something not working?** The [troubleshooting page](https://github.com/jcassar/ha-joomla/blob/main/docs/troubleshooting.md)
   covers the usual suspects; for the rest, [open an issue](https://github.com/jcassar/ha-joomla/issues).
 - **Documentation:** [entities](https://github.com/jcassar/ha-joomla/blob/main/docs/entities.md),
+  [dashboard](https://github.com/jcassar/ha-joomla/blob/main/docs/dashboard.md),
   [events](https://github.com/jcassar/ha-joomla/blob/main/docs/events.md),
   [actions](https://github.com/jcassar/ha-joomla/blob/main/docs/actions.md),
   [installation](https://github.com/jcassar/ha-joomla/blob/main/docs/installation.md),

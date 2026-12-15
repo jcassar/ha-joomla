@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Cassar & Son Industries L.L.C. SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The Joomla card on its own, with a stand-in for Home Assistant (no Home Assistant needed):
+     python -m http.server 8790 from the repository's root, then open http://localhost:8790/tests/frontend/demo.html
+     The articles hold hostile HTML on purpose: none of it may run or show (window.pwned stays undefined). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Joomla card demo</title>
+<style>
+  body { margin: 0; padding: 16px; background: #f0f2f5; font-family: system-ui, sans-serif; }
+  ha-card { display: block; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .bar { margin: 0 0 12px; font-size: 14px; color: #444; }
+</style>
+</head>
+<body>
+<p class="bar">Stand-in Home Assistant · <button id="add">Add an article (content event)</button>
+  <span id="status"></span></p>
+<joomla-card id="card"></joomla-card>
+<script src="../../custom_components/joomla/frontend/joomla-card.js"></script>
+<script>
+  const now = Date.now();
+  const iso = (min) => new Date(now + min * 60000).toISOString();
+  const SITE = "https://picsum.photos";
+  const site = {
+    entry_id: "demo", title: "Cassar Family Intranet", url: "http://192.168.103.2:82",
+    logo: { src: "https://picsum.photos/seed/w3/140/140", alt: "Cassar Family Intranet" },
+    description: "The Cassar Family Intranet",
+    colors: { "body-bg": "rgb(254, 254, 254)", "body-color": "rgb(23, 23, 23)", btnbg: "rgb(130, 207, 255)",
+      btnbgh: "rgb(0, 114, 195)", btncolor: "rgb(0, 0, 0)", btncolorh: "rgb(254, 254, 254)", footerbg: "rgb(0, 0, 0)",
+      footercolor: "rgb(255, 255, 255)", headerbg: "rgb(0, 0, 0)", headercolor: "rgb(255, 255, 255)",
+      "link-color": "rgb(0, 83, 154)", "link-hover-color": "rgb(14, 59, 67)" },
+    categories: [{ id: 2, title: "Uncategorised", level: 1 }, { id: 8, title: "Family News", level: 1 },
+      { id: 9, title: "Recipes", level: 1 }],
+    content_entity: "event.cassar_family_intranet_content",
+    articles: [
+      { id: 12, title: "Welcome to W3 - The Cassar Family Intranet!", featured: true, catid: 2, category: "Uncategorised",
+        access: 1, published: iso(-60 * 24 * 120), author: "JP Cassar", hits: 120,
+        intro: "<p>This space is built for all of us—a place where our family can stay connected, share memories and keep our stories growing.</p>",
+        full: "<p>Our family has always been about <strong>support, tradition, and love</strong>.</p><ul><li>News</li><li>Photos</li></ul>",
+        image_intro: { src: `${SITE}/seed/family/900/400`, alt: "The family" }, image_full: null,
+        link: "http://192.168.103.2:82/index.php?option=com_content&view=article&id=12&catid=2" },
+      { id: 14, title: "Generator test on Saturday", featured: true, catid: 8, category: "Family News", access: 2,
+        published: iso(-60 * 20), author: "JP Cassar", hits: 7,
+        intro: `<p>Test at 10:00. <a href="javascript:window.pwned=1">bad link</a> <a href="https://www.joomla.org">good link</a></p>
+          <img src="x" onerror="window.pwned=2"><script>window.pwned=3<\/script><iframe src="https://example.com"></iframe>
+          <div style="position:fixed;inset:0;background:red" onclick="window.pwned=4">styled div (no style kept)</div>
+          <svg onload="window.pwned=5"></svg><form action="https://evil"><input name="p"></form>`,
+        full: "<table><tr><th>Time</th><th>What</th></tr><tr><td>10:00</td><td>Start</td></tr></table>",
+        image_intro: null, image_full: { src: `${SITE}/seed/gen/1200/500`, alt: "Generator" },
+        link: "http://192.168.103.2:82/index.php?option=com_content&view=article&id=14&catid=8" },
+      { id: 15, title: "Grandma's lasagna", featured: false, catid: 9, category: "Recipes", access: 2,
+        published: iso(-60 * 24 * 3), author: null, hits: 31,
+        intro: "<p>Layers, layers, layers.</p>", full: "", image_intro: { src: `${SITE}/seed/lasagna/900/400`, alt: "" },
+        image_full: null, link: "http://192.168.103.2:82/index.php?option=com_content&view=article&id=15&catid=9" },
+      { id: 16, title: "Admins only", featured: false, catid: 2, category: "Uncategorised", access: 6,
+        published: iso(-5), author: "JP Cassar", hits: 0, intro: "<p>Hidden unless access: all.</p>", full: "",
+        image_intro: null, image_full: null, link: "#" },
+    ],
+  };
+  const hass = {
+    locale: { language: "en" },
+    states: { "event.cassar_family_intranet_content": { state: iso(-1) } },
+    callWS: async (msg) => { calls.push(msg); return JSON.parse(JSON.stringify(site)); },
+  };
+  const calls = [];
+  window.demoCalls = calls;
+  const card = document.getElementById("card");
+  card.setConfig({ access: "registered", per_page: 10 });
+  card.hass = hass;
+  document.getElementById("add").onclick = () => {
+    site.articles.unshift({ id: 40 + calls.length, title: `New article ${calls.length}`, featured: true, catid: 8,
+      category: "Family News", access: 1, published: new Date().toISOString(), author: "Home Assistant", hits: 0,
+      intro: "<p>Posted from Home Assistant.</p>", full: "", image_intro: null, image_full: null, link: "#" });
+    card.hass = { ...hass, states: { "event.cassar_family_intranet_content": { state: new Date().toISOString() } } };
+  };
+  setInterval(() => { document.getElementById("status").textContent = window.pwned ? `PWNED ${window.pwned}` : "safe"; }, 500);
+</script>
+</body>
+</html>

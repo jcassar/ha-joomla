@@ -35,6 +35,7 @@ from custom_components.joomla.api import (  # noqa: E402
     JoomlaNotFoundError,
 )
 from custom_components.joomla.coordinator import _read_articles, _read_users  # noqa: E402
+from custom_components.joomla.site import _read_site  # noqa: E402
 
 SITE = "http://127.0.0.1"
 EXPECTED_VERSION = os.environ.get("JOOMLA_VERSION", "")
@@ -147,6 +148,24 @@ async def main() -> None:
         check(articles["published"] == 2, f"article published through PATCH ({articles})")
         check(await wait_for("article_updated", article_id=int(second["id"])) is not None,
               "article_updated reached the webhook")
+
+        # ---- the card's public site ------------------------------------------------------------------------------
+        raw = await client.async_list("content/articles", {"state": 1}, limit=5)
+        rel = (raw[0] if raw else {}).get("_rel") or {}
+        check("category" in rel and "created_by" in rel, f"an article's category and author are relationships ({rel})")
+        from types import SimpleNamespace  # noqa: PLC0415
+        site = await _read_site(SimpleNamespace(
+            client=client, data=None, config_entry=SimpleNamespace(entry_id="e2e", title="Joomla E2E")))
+        shown = {a["title"]: a for a in site["articles"]}
+        check(set(shown) == {"Power is back", "Draft"}, f"the card shows the published articles ({sorted(shown)})")
+        power = shown.get("Power is back") or {}
+        check(power.get("category") == "Uncategorised" and power.get("catid") == 2,
+              f"the article's category, from the categories ({power.get('category')}, {power.get('catid')})")
+        check(bool(power.get("author")), f"the article's author, from the users ({power.get('author')})")
+        check("14:05" in (power.get("intro") or ""), f"the article's text ({power.get('intro')!r})")
+        check(power.get("featured") is True and power.get("access") == 1, "featured and Public")
+        check([c["title"] for c in site["categories"]] == ["Uncategorised"], f"its categories ({site['categories']})")
+        check(isinstance(site["colors"], dict) and "description" in site, f"the home page read for its look ({site['logo']}, {site['colors']})")
 
         await client.async_update_article(int(second["id"]), {"state": -2})
         try:

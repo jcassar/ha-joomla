@@ -19,9 +19,6 @@ import pytest
 from yarl import URL
 
 
-def joomla_time(minutes: float = 0) -> str:
-    """A date as Joomla writes it (UTC, "2026-12-15 11:30:08"), minutes from now (negative: before)."""
-    return (datetime.now(UTC) + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
 
 from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_VERIFY_SSL, CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
@@ -39,10 +36,45 @@ TOKEN = "c2hhMjU2OjQyOnRlc3Q="
 WEBHOOK_ID = "joomla_test_webhook"
 
 
+def joomla_time(minutes: float = 0) -> str:
+    """A date as Joomla writes it (UTC, "2026-12-15 11:30:08"), minutes from now (negative: before)."""
+    return (datetime.now(UTC) + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+# The site's home page, as Joomla's Cassiopeia template writes it: what the card takes its look from.
+HOME_HTML = """<!DOCTYPE html><html><head><title>Home</title>
+<style>:root {
+  --headerbg: rgb(0, 0, 0);
+  --headercolor: rgb(255, 255, 255);
+  --btnbg: #82cfff;
+  --link-color: url(javascript:alert(1));
+  --footerbg: expression(alert(1));
+}</style></head><body>
+<header class="header container-header"><div class="navbar-brand">
+<a class="brand-logo" href="/"><img src="/images/banners/logo.jpg#joomlaImage://local-images/banners/logo.jpg?width=140" alt="Cassar Farms"></a>
+<div class="site-description">The   farm's
+  intranet</div></div></header><main>Welcome</main></body></html>"""
+
+
 def _error(status: int, title: str) -> AiohttpClientMockResponse:
     return AiohttpClientMockResponse(
         "GET", URL(API), status=status, json={"errors": [{"title": title, "code": status}]}
     )
+
+
+def _resource(kind: str, item: dict[str, Any]) -> dict[str, Any]:
+    """An item as Joomla's API renders it: an article's category and author are relationships, not attributes."""
+    attrs = {k: v for k, v in item.items() if k != "id"}
+    out: dict[str, Any] = {"type": kind, "id": str(item["id"])}
+    if kind == "articles":
+        rels = {}
+        if "catid" in attrs:
+            rels["category"] = {"data": {"type": "categories", "id": str(attrs.pop("catid"))}}
+        if "created_by" in attrs:
+            rels["created_by"] = {"data": {"type": "users", "id": str(attrs.pop("created_by"))}}
+        out["relationships"] = rels
+    out["attributes"] = attrs
+    return out
 
 
 class FakeJoomla:
@@ -65,12 +97,17 @@ class FakeJoomla:
             return (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
 
         self.users: list[dict[str, Any]] = [
-            {"id": 42, "username": "homeassistant", "block": 0, "activation": "",
+            {"id": 42, "username": "homeassistant", "name": "Home Assistant", "block": 0, "activation": "",
              "registerDate": ago(24 * 300), "lastvisitDate": ago(1)},
-            {"id": 43, "username": "jp", "block": 0, "activation": "",
+            {"id": 43, "username": "jp", "name": "JP Cassar", "block": 0, "activation": "",
              "registerDate": ago(6), "lastvisitDate": ago(5.5)},
-            {"id": 44, "username": "pending", "block": 1, "activation": "abc123",
+            {"id": 44, "username": "pending", "name": "Pending User", "block": 1, "activation": "abc123",
              "registerDate": ago(5), "lastvisitDate": None},
+        ]
+        self.categories: list[dict[str, Any]] = [
+            {"id": 2, "title": "Uncategorised", "published": 1, "level": 1, "lft": 1},
+            {"id": 8, "title": "News", "published": 1, "level": 1, "lft": 3},
+            {"id": 9, "title": "Old stuff", "published": 0, "level": 1, "lft": 5},
         ]
         self.config: dict[str, Any] = {"offline": False, "sitename": "Cassar Farms", "debug": False, "caching": 0}
         self.version = "6.2.2"
@@ -86,10 +123,7 @@ class FakeJoomla:
     def _list(self, method: str, url: URL, items: list[dict[str, Any]], kind: str) -> AiohttpClientMockResponse:
         limit = int(url.query.get("page[limit]", 20)) or 20
         pages = math.ceil(len(items) / limit)
-        data = [
-            {"type": kind, "id": str(item["id"]), "attributes": {k: v for k, v in item.items() if k != "id"}}
-            for item in items[:limit]
-        ]
+        data = [_resource(kind, item) for item in items[:limit]]
         return AiohttpClientMockResponse(method, url, json={"data": data, "meta": {"total-pages": pages}})
 
     def _articles(self, url: URL) -> list[dict[str, Any]]:
@@ -167,6 +201,8 @@ class FakeJoomla:
                     article.update(data)
                     return AiohttpClientMockResponse(method, url, json={"data": {"id": m.group(1)}})
             return _error(HTTPStatus.NOT_FOUND, "Resource not found")
+        if path == "content/categories" and method == "GET":
+            return self._list(method, url, self.categories, "categories")
         if path == "users" and method == "GET":
             return self._list(method, url, self._users(url), "users")
         if path == "config/application" and method == "GET":
@@ -199,6 +235,7 @@ def joomla(aioclient_mock: AiohttpClientMocker) -> FakeJoomla:
     pattern = re.compile(r"^" + re.escape(API))
     for verb in ("get", "post", "patch"):
         getattr(aioclient_mock, verb)(pattern, side_effect=fake.handle)
+    aioclient_mock.get(f"{SITE}/", text=HOME_HTML)
     return fake
 
 

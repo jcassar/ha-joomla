@@ -8,6 +8,7 @@
 | `tools/build_plugin.py` | Builds the plugin's installable zip into `dist/` |
 | `tools/gen_logo.py` | Draws the logo: the integration's icon (`brand/`) and the README banner (`images/`) |
 | `tests/` | The integration's tests; `tests/e2e/` runs both sides against a real Joomla |
+| `tests/frontend/demo.html` | The Joomla card alone, with a stand-in Home Assistant: `python -m http.server 8790`, then open `/tests/frontend/demo.html` |
 
 ```bash
 python -m venv .venv

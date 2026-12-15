@@ -31,7 +31,9 @@ from .const import (
     WEBHOOK_MAX_BYTES,
 )
 from .coordinator import JoomlaConfigEntry, JoomlaCoordinator
+from .frontend import async_register_card
 from .services import async_setup_services
+from .websocket import async_setup_websocket
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -46,8 +48,10 @@ MAX_TEXT = 1000
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Registers the actions."""
+    """Registers the actions, and the Joomla card with its data."""
     async_setup_services(hass)
+    async_setup_websocket(hass)
+    await async_register_card(hass)
     return True
 
 

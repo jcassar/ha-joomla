@@ -21,6 +21,8 @@ REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
 API_PATH = "/api/index.php/v1"
 # Enough to hold the whole global configuration in one page (Joomla 6 has about 140 settings).
 CONFIG_PAGE = 500
+# The most read of the home page (for its look): its head, where the template sets the colours, is at the start.
+PAGE_MAX = 1_000_000
 
 
 class JoomlaError(Exception):
@@ -79,16 +81,28 @@ def _total(data: Any) -> int:
         raise JoomlaConnectionError("the answer has no item count: is this Joomla's API?") from err
 
 
+def _item(item: dict[str, Any]) -> dict[str, Any]:
+    """A JSON:API resource as {"id": ..., **attributes}, with its to-one relationships' IDs under "_rel" (an
+    article's category and author, for example)."""
+    attrs = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
+    out: dict[str, Any] = {"id": item.get("id"), **attrs}
+    rels = item.get("relationships")
+    if isinstance(rels, dict):
+        ids = {
+            name: rel["data"]["id"]
+            for name, rel in rels.items()
+            if isinstance(rel, dict) and isinstance(rel.get("data"), dict) and "id" in rel["data"]
+        }
+        if ids:
+            out["_rel"] = ids
+    return out
+
+
 def _items(data: Any) -> list[dict[str, Any]]:
     """A list's items as {"id": ..., **attributes}."""
     if not isinstance(data, dict) or not isinstance(data.get("data"), list):
         raise JoomlaConnectionError("the answer is not a JSON:API list: is this Joomla's API?")
-    out = []
-    for item in data["data"]:
-        if isinstance(item, dict):
-            attrs = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
-            out.append({"id": item.get("id"), **attrs})
-    return out
+    return [_item(item) for item in data["data"] if isinstance(item, dict)]
 
 
 class JoomlaClient:
@@ -167,6 +181,21 @@ class JoomlaClient:
             )
         raise JoomlaConnectionError(f"unexpected answer (HTTP {status}){': ' + message if message else ''}")
 
+    async def async_get_page(self) -> str:
+        """The site's home page as any visitor's browser reads it: no token sent. For its look (site.py)."""
+        try:
+            async with self._session.get(
+                f"{self._url}/",
+                headers={"Accept": "text/html"},
+                ssl=self._ssl,
+                timeout=REQUEST_TIMEOUT,
+            ) as resp:
+                if resp.status != 200:
+                    raise JoomlaConnectionError(f"the home page answered HTTP {resp.status}")
+                return (await resp.content.read(PAGE_MAX)).decode(resp.charset or "utf-8", "replace")
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            raise JoomlaConnectionError(str(err) or type(err).__name__) from err
+
     async def async_count(self, path: str, filters: dict[str, Any] | None = None) -> int:
         """How many items a list has, with these filters (filter[...] parameters)."""
         params: dict[str, Any] = {"page[offset]": 0, "page[limit]": 1}
@@ -223,13 +252,17 @@ class JoomlaClient:
             raise JoomlaConnectionError("the new article was not returned")
         return {"id": item.get("id"), **(item.get("attributes") or {})}
 
-    async def async_get_article(self, article_id: int) -> dict[str, Any]:
-        """One article as {"id": ..., **attributes}; JoomlaNotFoundError when there is none."""
-        data = await self._request("GET", f"content/articles/{int(article_id)}")
+    async def async_get(self, path: str) -> dict[str, Any]:
+        """One item (content/articles/3, templates/styles/site/11...) as {"id": ..., **attributes}."""
+        data = await self._request("GET", path)
         item = data.get("data") if isinstance(data, dict) else None
         if not isinstance(item, dict):
-            raise JoomlaConnectionError("the article was not returned")
-        return {"id": item.get("id"), **(item.get("attributes") or {})}
+            raise JoomlaConnectionError("the item was not returned")
+        return _item(item)
+
+    async def async_get_article(self, article_id: int) -> dict[str, Any]:
+        """One article as {"id": ..., **attributes}; JoomlaNotFoundError when there is none."""
+        return await self.async_get(f"content/articles/{int(article_id)}")
 
     async def async_update_article(self, article_id: int, fields: dict[str, Any]) -> None:
         """Changes some of an article's fields. The article is looked up first: Joomla answers a PATCH of a missing

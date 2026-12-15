@@ -83,7 +83,7 @@ async def _read_articles(client: JoomlaClient) -> dict[str, Any]:
     out: dict[str, Any] = dict(zip(names, counts[: len(names)], strict=True))
     out["featured"] = counts[len(names)]
     now = dt_util.utcnow()
-    out["latest"] = next((a for a in counts[len(names) + 1] if _online(a, now)), None)
+    out["latest"] = next((a for a in counts[len(names) + 1] if online(a, now)), None)
     return out
 
 
@@ -97,7 +97,7 @@ def parse_time(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt_util.UTC)
 
 
-def _online(article: dict[str, Any], now: datetime) -> bool:
+def online(article: dict[str, Any], now: datetime) -> bool:
     """Whether a published article shows on the site now: its start has come (not scheduled for later) and its
     finish, if any, has not passed. Joomla's API has no filter for this, so it is checked here."""
     up = parse_time(article.get("publish_up"))
@@ -137,6 +137,8 @@ class JoomlaCoordinator(DataUpdateCoordinator[JoomlaData]):
             update_interval=SCAN_INTERVAL,
         )
         self.client = client
+        # The Joomla card's last reading of the public site (site.py): (monotonic time, site).
+        self.site_cache: tuple[float, dict[str, Any]] | None = None
 
     async def _async_update_data(self) -> JoomlaData:
         readers: dict[str, Callable[[], Awaitable[Any]]] = {

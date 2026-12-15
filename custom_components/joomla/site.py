@@ -1,0 +1,240 @@
+"""The public site, as the Joomla card (frontend/joomla-card.js) shows it: the newest articles on the site now, their
+categories and authors, and the site's look (logo, tagline, colours).
+
+The articles, categories and users come from the API with the token. The look comes from the site's home page, read
+as any visitor's browser reads it (no token sent): Joomla's own Cassiopeia template, and templates built on it, set
+the logo, the tagline and the colours there. Read on demand when a card asks, and kept for a minute.
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+
+from __future__ import annotations
+
+import asyncio
+from html.parser import HTMLParser
+import json
+import re
+import time
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urljoin
+
+from homeassistant.util import dt as dt_util
+
+from .api import JoomlaAuthError, JoomlaClient, JoomlaError
+from .const import LOGGER, SITE_ARTICLES, SITE_CACHE_SECONDS, SITE_TEXT_MAX
+from .coordinator import online, parse_time
+
+if TYPE_CHECKING:
+    from .coordinator import JoomlaCoordinator
+
+# The colour variables the card takes from the site: Cassiopeia's own, and those of templates built on it.
+COLOR_VARS = (
+    "headerbg", "headercolor", "footerbg", "footercolor", "body-bg", "body-color", "link-color", "link-hover-color",
+    "btnbg", "btncolor", "btnbgh", "btncolorh", "cassiopeia-color-primary", "cassiopeia-color-link",
+    "cassiopeia-color-hover",
+)  # fmt: skip
+# A colour value the card may use: a hex colour, rgb()/rgba()/hsl() with numbers, or a plain name. Anything else
+# (url(), var(), expressions) is left out.
+_COLOR = re.compile(r"^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla)\(\s*[0-9.,%\s/]+\)|[a-zA-Z]{3,20})$")
+# Elements with no end tag: they open nothing, so they do not count in the nesting.
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+_VAR = re.compile(r"--([a-z0-9-]+)\s*:\s*([^;{}]+?)\s*(?:;|})")
+
+
+class _HomePage(HTMLParser):
+    """Picks the logo, the tagline, the title and the colour variables out of a Cassiopeia home page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.logo: dict[str, str] | None = None
+        self.description = ""
+        self.colors: dict[str, str] = {}
+        self._in_brand = 0
+        self._in_description = 0
+        self._in_style = False
+        self._style: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = {k: v or "" for k, v in attrs}
+        classes = a.get("class", "").split()
+        if tag not in _VOID:
+            if self._in_brand:
+                self._in_brand += 1
+            if self._in_description:
+                self._in_description += 1
+        if "brand-logo" in classes or "navbar-brand" in classes:
+            self._in_brand = max(self._in_brand, 1)
+        if "site-description" in classes:
+            self._in_description = 1
+        if tag == "img" and self._in_brand and self.logo is None and a.get("src"):
+            self.logo = {"src": a["src"], "alt": a.get("alt", "")}
+        if tag == "style":
+            self._in_style = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _VOID:
+            return
+        if self._in_brand:
+            self._in_brand -= 1
+        if self._in_description:
+            self._in_description -= 1
+        if tag == "style":
+            self._in_style = False
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
+    def handle_data(self, data: str) -> None:
+        if self._in_description:
+            self.description += data
+        if self._in_style:
+            self._style.append(data)
+
+    def close(self) -> None:
+        super().close()
+        for name, value in _VAR.findall("".join(self._style)):
+            if name in COLOR_VARS and _COLOR.match(value.strip()):
+                self.colors.setdefault(name, value.strip())
+
+
+def parse_home_page(html: str, base: str) -> dict[str, Any]:
+    """The look of a site from its home page's HTML: logo (absolute URL), tagline and colours."""
+    page = _HomePage()
+    try:
+        page.feed(html)
+        page.close()
+    except Exception:  # noqa: BLE001 - a broken page only loses its look
+        LOGGER.debug("The site's home page could not be read for its look", exc_info=True)
+    logo = None
+    if page.logo:
+        logo = {"src": _absolute(page.logo["src"], base), "alt": page.logo["alt"][:200]}
+    return {
+        "logo": logo,
+        "description": " ".join(page.description.split())[:300],
+        "colors": page.colors,
+    }
+
+
+def _absolute(src: str, base: str) -> str | None:
+    """A site path ("images/x.jpg#joomlaImage://...") as an absolute http(s) URL; None for anything else."""
+    src = src.split("#", 1)[0].strip()
+    if not src:
+        return None
+    url = urljoin(base.rstrip("/") + "/", src)
+    return url if url.startswith(("http://", "https://")) else None
+
+
+def _image(images: Any, key: str, base: str) -> dict[str, str] | None:
+    """An article's intro or full image ({"src", "alt"}) from its "images" field (JSON text or an object)."""
+    if isinstance(images, str):
+        try:
+            images = json.loads(images)
+        except ValueError:
+            return None
+    if not isinstance(images, dict):
+        return None
+    src = _absolute(str(images.get(f"image_{key}") or ""), base)
+    if not src:
+        return None
+    return {"src": src, "alt": str(images.get(f"image_{key}_alt") or "")[:300]}
+
+
+def _iso(value: Any) -> str | None:
+    parsed = parse_time(value)
+    return parsed.isoformat() if parsed else None
+
+
+def _int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _article(a: dict[str, Any], base: str, categories: dict[int, dict[str, Any]], authors: dict[int, str]) -> dict:
+    rel = a.get("_rel") or {}
+    catid = _int(a.get("catid")) or _int(rel.get("category"))
+    author_id = _int(a.get("created_by")) or _int(rel.get("created_by"))
+    category = categories.get(catid or -1)
+    return {
+        "id": _int(a.get("id")),
+        "title": str(a.get("title") or ""),
+        "alias": str(a.get("alias") or ""),
+        "featured": bool(_int(a.get("featured"))),
+        "catid": catid,
+        "category": category["title"] if category else None,
+        "access": _int(a.get("access")),
+        "language": str(a.get("language") or "*"),
+        "published": _iso(a.get("publish_up")) or _iso(a.get("created")),
+        "modified": _iso(a.get("modified")),
+        "author": str(a.get("created_by_alias") or "") or authors.get(author_id or -1) or None,
+        "hits": _int(a.get("hits")) or 0,
+        "intro": str(a.get("introtext") or "")[:SITE_TEXT_MAX],
+        "full": str(a.get("fulltext") or "")[:SITE_TEXT_MAX],
+        "image_intro": _image(a.get("images"), "intro", base),
+        "image_full": _image(a.get("images"), "fulltext", base),
+        "link": f"{base}/index.php?option=com_content&view=article&id={_int(a.get('id'))}"
+        + (f"&catid={catid}" if catid else ""),
+    }
+
+
+async def _optional(coro: Any, default: Any) -> Any:
+    """A part of the site the token may not read (403/404) or that fails: left out, the rest is still shown."""
+    try:
+        return await coro
+    except JoomlaAuthError:
+        raise
+    except JoomlaError as err:
+        LOGGER.debug("Left out of the Joomla card: %s", err)
+        return default
+
+
+async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
+    client: JoomlaClient = coordinator.client
+    base = client.url
+    articles, categories, users, home = await asyncio.gather(
+        client.async_list(
+            "content/articles", {"state": 1}, limit=SITE_ARTICLES, ordering="a.publish_up", direction="DESC"
+        ),
+        _optional(client.async_list("content/categories", limit=200, ordering="a.lft", direction="ASC"), []),
+        _optional(client.async_list("users", limit=200), []),
+        _optional(client.async_get_page(), ""),
+    )
+    cats = {
+        cid: {"id": cid, "title": str(c.get("title") or ""), "level": _int(c.get("level")) or 1}
+        for c in categories
+        if (cid := _int(c.get("id"))) is not None and _int(c.get("published")) == 1
+    }
+    authors = {uid: str(u.get("name") or "") for u in users if (uid := _int(u.get("id"))) is not None}
+    now = dt_util.utcnow()
+    shown = []
+    for raw in articles:
+        if not online(raw, now):
+            continue
+        article = _article(raw, base, cats, authors)
+        # An article of an unpublished category is not on the site either (when the categories can be read).
+        if cats and article["catid"] not in cats:
+            continue
+        shown.append(article)
+    used = {a["catid"] for a in shown}
+    data = coordinator.data
+    return {
+        "entry_id": coordinator.config_entry.entry_id,
+        "title": (data.site_name if data else None) or coordinator.config_entry.title,
+        "url": base,
+        **parse_home_page(home, base),
+        "categories": [c for c in cats.values() if c["id"] in used],
+        "articles": shown,
+    }
+
+
+async def async_get_site(coordinator: JoomlaCoordinator, refresh: bool = False) -> dict[str, Any]:
+    """The site for the card: read again after a minute, or when asked (a content event came in)."""
+    cached = coordinator.site_cache
+    if cached and not refresh and time.monotonic() - cached[0] < SITE_CACHE_SECONDS:
+        return cached[1]
+    site = await _read_site(coordinator)
+    coordinator.site_cache = (time.monotonic(), site)
+    return site

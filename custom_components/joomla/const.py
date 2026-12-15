@@ -15,6 +15,12 @@ SCAN_INTERVAL = timedelta(minutes=5)
 # date to come) as published too, and its API cannot filter them out.
 LATEST_LOOKAHEAD = 20
 
+# The Joomla card (the public site): the newest published articles it reads, how long they are kept before being
+# read again, and the most kept of one article's intro or full text.
+SITE_ARTICLES = 50
+SITE_CACHE_SECONDS = 60
+SITE_TEXT_MAX = 200_000
+
 # The site's sections the integration reads. A section the token may not read (403), or whose web services plugin
 # is off (404), is left out: its entities are not made.
 SECTION_ARTICLES = "articles"
@@ -72,6 +78,9 @@ REFRESH_EVENTS = {
 EVENT_JOOMLA = f"{DOMAIN}_event"
 # Sent to the entry's event entities: (entry_id) signal, args (event_type, attributes).
 SIGNAL_WEBHOOK = f"{DOMAIN}_webhook_{{}}"
+
+# Where Home Assistant serves the Joomla card (frontend.py).
+CARD_URL = "/joomla/joomla-card.js"
 
 # The largest webhook body accepted, in bytes.
 WEBHOOK_MAX_BYTES = 64 * 1024
