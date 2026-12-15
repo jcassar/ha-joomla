@@ -12,6 +12,7 @@ an article, from Home Assistant.
 
 Set up in a few minutes. No YAML.
 
+[![Latest release](https://img.shields.io/github/release/jcassar/ha-joomla.svg)](https://github.com/jcassar/ha-joomla/releases)
 [![Validate](https://github.com/jcassar/ha-joomla/actions/workflows/validate.yaml/badge.svg)](https://github.com/jcassar/ha-joomla/actions/workflows/validate.yaml)
 [![Tests](https://github.com/jcassar/ha-joomla/actions/workflows/tests.yaml/badge.svg)](https://github.com/jcassar/ha-joomla/actions/workflows/tests.yaml)
 [![Joomla end-to-end](https://github.com/jcassar/ha-joomla/actions/workflows/joomla-e2e.yaml/badge.svg)](https://github.com/jcassar/ha-joomla/actions/workflows/joomla-e2e.yaml)
@@ -76,7 +77,7 @@ You need Home Assistant 2026.2 or newer, and a Joomla site on your LAN (built an
    `https://github.com/jcassar/ha-joomla`, Integration), and restart Home Assistant.
 3. **Add the integration**: Settings → Devices & services → Add integration → **Joomla**. Enter the site's address
    (for example `http://192.168.1.10`) and the token. The last screen shows the **webhook address**: copy it.
-4. **In Joomla**, install the plugin zip (System → Install → Extensions), open **System - Home Assistant**, paste
+4. **In Joomla**, install the plugin zip from the [latest release](https://github.com/jcassar/ha-joomla/releases/latest) (System → Install → Extensions), open **System - Home Assistant**, paste
    the webhook address, enable it and save. Joomla says "Home Assistant received the test event."
 
 Done. Your site is in Settings → Devices & services → Joomla.

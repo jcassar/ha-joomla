@@ -33,8 +33,8 @@ A new token later (the old one revoked or the user changed)? Home Assistant asks
 
 ## 3. Joomla: the plugin
 
-1. Get the plugin's zip: build it with `python tools/build_plugin.py` (it writes
-   `dist/plg_system_homeassistant-1.0.0.zip`).
+1. Download `plg_system_homeassistant-<version>.zip` from the [latest release](https://github.com/jcassar/ha-joomla/releases/latest). (Or build it from a
+   clone: `python tools/build_plugin.py` writes it into `dist/`.)
 2. **System → Install → Extensions → Upload Package File**: the zip.
 3. **System → Plugins → System - Home Assistant**: paste the webhook address, choose the events, set **Status**
    to **Enabled**, and **Save**. Saving sends a test event, and Joomla says whether Home Assistant received it.
