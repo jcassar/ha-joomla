@@ -5,7 +5,9 @@ The integration brings its own card, **Joomla site** (`custom:joomla-card`): the
 Home Assistant, with its own look. Like Joomla's Cassiopeia template, it has:
 
 - **The site's header:** its logo, its tagline and its colours, read from the site's home page.
-- **A menu:** **Home** and one entry per category that has articles, plus a search box.
+- **The site's menu:** its main menu's items (the menu holding the home page), in its order: Featured Articles
+  (of the categories the item names), a category blog or list, an article; other items open on the site. When the
+  token may not read the menus, Home and one entry per category instead. Plus a search box.
 - **The articles as a blog:** Home shows the featured articles (all of them when none is featured), a category its
   own. Each article shows its intro picture, its details (author, category, date, hits), its intro text and **Read
   more**.
@@ -43,8 +45,7 @@ example, a button whose `tap_action` is `{action: navigate, navigation_path: "?j
 - **The articles on the site now:** published, not scheduled for later, not expired, in a published category; the
   newest 50. Which access levels it shows is the card's `access` setting: Joomla's API gives Home Assistant every
   article its token's user may read, so the card does the sorting a visitor's sign-in would.
-- **Not the site's modules or menus:** the login form, custom modules and menu items are the template's, which the
-  API does not give. The menu is made of the categories instead.
+- **Not the site's modules:** the login form and custom modules are the template's, which the API does not give.
 - **What it leaves out, it says:** the footer counts the published articles not shown, and why (scheduled for
   later, expired, in an unpublished category, or another access level than the card's).
 - **The articles' text is cleaned:** text, formatting, headings, lists, tables, quotes, links and pictures are kept;

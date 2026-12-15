@@ -17,7 +17,7 @@ import json
 import re
 import time
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urljoin
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from homeassistant.util import dt as dt_util
 
@@ -180,6 +180,82 @@ def _article(a: dict[str, Any], base: str, categories: dict[int, dict[str, Any]]
     }
 
 
+def _query(link: str) -> dict[str, str]:
+    """The query of a menu item's link (index.php?option=com_content&view=category&id=8)."""
+    return {k: v[0] for k, v in parse_qs(urlsplit(link).query).items() if v}
+
+
+def _menu_target(item: dict[str, Any], base: str) -> dict[str, Any] | None:
+    """What a menu item opens, in the card's terms; None for what is not a link (separator, heading)."""
+    kind = str(item.get("type") or "")
+    link = str(item.get("link") or "")
+    if kind in ("separator", "heading", "container"):
+        return None
+    if kind == "url":
+        url = _absolute(link, base)
+        return {"kind": "link", "url": url} if url else None
+    if kind == "alias":
+        return None  # points at another item, which the menu shows itself
+    query = _query(link)
+    if query.get("option") == "com_content":
+        view = query.get("view")
+        if view == "featured":
+            return {"kind": "featured"}
+        if view == "category" and _int(query.get("id")):
+            return {"kind": "category", "target": _int(query.get("id"))}
+        if view == "article" and _int(query.get("id")):
+            return {"kind": "article", "target": _int(query.get("id"))}
+        if view == "categories":
+            return {"kind": "all"}
+    # Another component (contacts, users, a form...): opened on the site itself.
+    return {"kind": "link", "url": f"{base}/index.php?Itemid={_int(item.get('id'))}"}
+
+
+def _id_list(value: Any) -> list[int]:
+    """A menu item parameter holding category IDs: a list, one ID, or a comma-separated string."""
+    if isinstance(value, list):
+        values = value
+    elif isinstance(value, (int, str)):
+        values = str(value).split(",")
+    else:
+        values = []
+    return [n for v in values if (n := _int(str(v).strip()))]
+
+
+async def _read_menu(client: JoomlaClient, base: str) -> list[dict[str, Any]]:
+    """The site's main menu (the one holding the home page's item), as its items in their order: published, with
+    what each opens. Empty when the token may not read the menus."""
+    items = await client.async_list("menus/site/items", limit=200, ordering="a.lft", direction="ASC")
+    items = [i for i in items if _int(i.get("published")) == 1]
+    home = next((i for i in items if _int(i.get("home")) == 1), None)
+    if home is not None:
+        items = [i for i in items if i.get("menutype") == home.get("menutype")]
+    menu = []
+    for item in items:
+        target = _menu_target(item, base)
+        if target is None:
+            continue
+        if target["kind"] == "featured":
+            # Which categories a Featured Articles item shows is in its parameters, on the item alone.
+            full = await _optional(client.async_get(f"menus/site/items/{_int(item.get('id'))}"), {})
+            params = full.get("params") or {}
+            if isinstance(params, str):
+                try:
+                    params = json.loads(params)
+                except ValueError:
+                    params = {}
+            target["categories"] = _id_list(params.get("featured_categories")) if isinstance(params, dict) else []
+        menu.append({
+            "id": _int(item.get("id")),
+            "title": str(item.get("title") or ""),
+            "level": _int(item.get("level")) or 1,
+            "access": _int(item.get("access")),
+            "home": _int(item.get("home")) == 1,
+            **target,
+        })
+    return menu
+
+
 async def _optional(coro: Any, default: Any) -> Any:
     """A part of the site the token may not read (403/404) or that fails: left out, the rest is still shown."""
     try:
@@ -194,13 +270,14 @@ async def _optional(coro: Any, default: Any) -> Any:
 async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
     client: JoomlaClient = coordinator.client
     base = client.url
-    articles, categories, users, home = await asyncio.gather(
+    articles, categories, users, home, menu = await asyncio.gather(
         client.async_list(
             "content/articles", {"state": 1}, limit=SITE_ARTICLES, ordering="a.publish_up", direction="DESC"
         ),
         _optional(client.async_list("content/categories", limit=200, ordering="a.lft", direction="ASC"), []),
         _optional(client.async_list("users", limit=200), []),
         _optional(client.async_get_page(), ""),
+        _optional(_read_menu(client, base), []),
     )
     cats = {
         cid: {"id": cid, "title": str(c.get("title") or ""), "level": _int(c.get("level")) or 1}
@@ -231,6 +308,7 @@ async def _read_site(coordinator: JoomlaCoordinator) -> dict[str, Any]:
         "url": base,
         **parse_home_page(home, base),
         "categories": [c for c in cats.values() if c["id"] in used],
+        "menu": menu,
         "articles": shown,
         "left_out": left_out,
     }

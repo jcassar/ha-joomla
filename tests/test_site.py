@@ -80,6 +80,20 @@ async def test_site(
     assert site["left_out"] == {"scheduled": 1, "expired": 1, "category": 1}
     # Only the categories that have an article shown, in the site's order.
     assert [c["title"] for c in site["categories"]] == ["Uncategorised", "News"]
+    # The site's main menu, in its order: what each item opens. Not the unpublished one, the separator, the alias,
+    # a javascript: link or the footer menu's.
+    assert site["menu"] == [
+        {"id": 101, "title": "Home", "level": 1, "access": 1, "home": True, "kind": "featured", "categories": []},
+        {"id": 102, "title": "Farming", "level": 2, "access": 1, "home": False, "kind": "featured",
+         "categories": [8]},
+        {"id": 103, "title": "The news", "level": 1, "access": 2, "home": False, "kind": "category", "target": 8},
+        {"id": 104, "title": "About us", "level": 1, "access": 1, "home": False, "kind": "article", "target": 1},
+        {"id": 107, "title": "Contact", "level": 1, "access": 1, "home": False, "kind": "link",
+         "url": f"{SITE}/index.php?Itemid=107"},
+        {"id": 108, "title": "Weather", "level": 1, "access": 1, "home": False, "kind": "link",
+         "url": "https://example.org/wx"},
+        {"id": 110, "title": "Everything", "level": 1, "access": 1, "home": False, "kind": "all"},
+    ]
 
 
 async def test_site_cache(
@@ -106,6 +120,7 @@ async def test_site_parts_left_out(
 ) -> None:
     """No users (a Manager's token without them) and no home page: the articles are still shown."""
     joomla.status["users"] = 403
+    joomla.status["menus"] = 403
     client = await hass_ws_client(hass)
     with patch(
         "custom_components.joomla.api.JoomlaClient.async_get_page", side_effect=JoomlaConnectionError("HTTP 500")
@@ -115,6 +130,7 @@ async def test_site_parts_left_out(
     assert site["colors"] == {}
     assert site["articles"][0]["title"] == "Generator test on Saturday"
     assert site["articles"][0]["author"] is None
+    assert site["menu"] == []  # the card makes its menu of the categories
 
 
 async def test_site_errors(

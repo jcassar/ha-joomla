@@ -98,7 +98,7 @@ class JoomlaCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._site = null;
-    this._ui = { category: null, article: null, shown: 0, q: "" };
+    this._ui = { menu: null, category: null, article: null, shown: 0, q: "" };
     this.shadowRoot.addEventListener("click", (e) => this._click(e));
     this.shadowRoot.addEventListener("input", (e) => this._input(e));
     this.shadowRoot.addEventListener("submit", (e) => e.preventDefault());
@@ -180,7 +180,22 @@ class JoomlaCard extends HTMLElement {
     return (this._site?.articles || []).filter((a) => !levels || levels.includes(a.access));
   }
 
-  /** The blog's list: Home shows the featured articles (all of them when none is featured); a category its own. */
+  /** The site's menu items the card's access level sees, in the site's order (none: the card makes its own menu
+   *  of the categories). */
+  get _menu() {
+    const levels = ACCESS[this._config?.access || "registered"];
+    return (this._site?.menu || []).filter((m) => !levels || levels.includes(m.access));
+  }
+
+  /** The menu item shown now: the one chosen, else the home page's (else the first that lists articles). */
+  get _menuItem() {
+    const menu = this._menu;
+    return menu.find((m) => m.id === this._ui.menu)
+      || menu.find((m) => m.home) || menu.find((m) => ["featured", "category", "all"].includes(m.kind)) || null;
+  }
+
+  /** The blog's list: what the menu item shows (Featured Articles: the featured ones, of its categories when it
+   *  names some), a category its own; without a menu, Home shows the featured articles (all when none is). */
   _list() {
     let list = this._articles;
     const q = this._ui.q.trim().toLowerCase();
@@ -189,8 +204,14 @@ class JoomlaCard extends HTMLElement {
       return list.filter((a) => text(a).includes(q));
     }
     if (this._ui.category) return list.filter((a) => a.catid === this._ui.category);
+    const item = this._menuItem;
+    if (item?.kind === "category") return list.filter((a) => a.catid === item.target);
+    if (item?.kind === "all") return list;
+    if (item?.kind === "featured" && item.categories?.length) {
+      return list.filter((a) => a.featured && item.categories.includes(a.catid));
+    }
     const featured = list.filter((a) => a.featured);
-    return featured.length ? featured : list;
+    return featured.length || item?.kind === "featured" && !item.home ? featured : list;
   }
 
   _date(iso) {
@@ -207,8 +228,15 @@ class JoomlaCard extends HTMLElement {
     e.preventDefault();
     const [what, id] = el.dataset.go.split(":");
     const n = Number(id) || null;
-    if (what === "home") this._ui = { ...this._ui, category: null, article: null, q: "", shown: this._config.per_page };
+    if (what === "home") this._ui = { ...this._ui, menu: null, category: null, article: null, q: "", shown: this._config.per_page };
     else if (what === "category") this._ui = { ...this._ui, category: n, article: null, q: "", shown: this._config.per_page };
+    else if (what === "menu") {
+      const item = this._menu.find((m) => m.id === n);
+      if (!item) return;
+      if (item.kind === "link") { window.open(item.url, "_blank", "noopener,noreferrer"); return; }
+      this._ui = { ...this._ui, menu: n, category: null, q: "", shown: this._config.per_page,
+        article: item.kind === "article" ? item.target : null };
+    }
     else if (what === "article") this._ui = { ...this._ui, article: n };
     else if (what === "back") this._ui = { ...this._ui, article: null };
     else if (what === "more") this._ui = { ...this._ui, shown: this._ui.shown + this._config.per_page };
@@ -306,6 +334,21 @@ class JoomlaCard extends HTMLElement {
     return n ? `<div class="muted left-out">${n} published article${n > 1 ? "s" : ""} not shown: ${esc(parts.join(", "))}.</div>` : "";
   }
 
+  /** The menu's links: the site's own menu items when the card could read them (a sub-item marked with a dash, as
+   *  Joomla's menus show them), else Home and the categories. */
+  _menuLinks(item, cats) {
+    const menu = this._menu;
+    const plain = !this._ui.category && !this._ui.q;
+    if (!menu.length) {
+      return item("home", "Home", plain)
+        + cats.map((c) => item(`category:${c.id}`, c.title, this._ui.category === c.id && !this._ui.q)).join("");
+    }
+    const current = this._menuItem;
+    const top = Math.min(...menu.map((m) => m.level));
+    return menu.map((m) => item(`menu:${m.id}`, `${m.level > top ? "– " : ""}${m.title}${m.kind === "link" ? " ↗" : ""}`,
+      plain && current?.id === m.id)).join("");
+  }
+
   _header(s) {
     const logo = s.logo?.src
       ? `<img class="logo" src="${esc(s.logo.src)}" alt="${esc(s.logo.alt || s.title)}" referrerpolicy="no-referrer">`
@@ -316,8 +359,7 @@ class JoomlaCard extends HTMLElement {
     return `<header class="header">
       <div class="brand"><a href="#" data-go="home">${logo}</a>
         ${s.description ? `<div class="tagline">${esc(s.description)}</div>` : ""}</div>
-      <nav class="menu">${item("home", "Home", !this._ui.category && !this._ui.q)}
-        ${cats.map((c) => item(`category:${c.id}`, c.title, this._ui.category === c.id && !this._ui.q)).join("")}
+      <nav class="menu">${this._menuLinks(item, cats)}
         <input class="search" name="q" type="search" placeholder="Search" value="${esc(this._ui.q)}" aria-label="Search the articles">
       </nav></header>`;
   }
@@ -336,7 +378,7 @@ class JoomlaCard extends HTMLElement {
     const all = this._list();
     const list = all.slice(0, this._ui.shown);
     const cat = this._ui.category ? (this._site.categories || []).find((c) => c.id === this._ui.category) : null;
-    const heading = this._ui.q ? `Search: ${this._ui.q}` : cat ? cat.title : "Home";
+    const heading = this._ui.q ? `Search: ${this._ui.q}` : cat ? cat.title : this._menuItem?.title || "Home";
     if (!list.length) {
       return `<h1 class="page-title">${esc(heading)}</h1><div class="note">${this._ui.q ? "No article matches." : "No articles here yet."}</div>`;
     }

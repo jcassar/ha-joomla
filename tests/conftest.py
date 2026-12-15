@@ -109,6 +109,35 @@ class FakeJoomla:
             {"id": 8, "title": "News", "published": 1, "level": 1, "lft": 3},
             {"id": 9, "title": "Old stuff", "published": 0, "level": 1, "lft": 5},
         ]
+        # The site's menus: the main one (with the home page's item) and a footer menu the card leaves out.
+        link = "index.php?option=com_content&view="
+        self.menu: list[dict[str, Any]] = [
+            {"id": 101, "menutype": "mainmenu", "title": "Home", "type": "component", "link": f"{link}featured",
+             "level": 1, "published": 1, "access": 1, "home": 1, "lft": 1, "params": {"featured_categories": ""}},
+            {"id": 102, "menutype": "mainmenu", "title": "Farming", "type": "component", "link": f"{link}featured",
+             "level": 2, "published": 1, "access": 1, "home": 0, "lft": 2, "params": {"featured_categories": ["8"]}},
+            {"id": 103, "menutype": "mainmenu", "title": "The news", "type": "component",
+             "link": f"{link}category&layout=blog&id=8", "level": 1, "published": 1, "access": 2, "home": 0, "lft": 4},
+            {"id": 104, "menutype": "mainmenu", "title": "About us", "type": "component",
+             "link": f"{link}article&id=1", "level": 1, "published": 1, "access": 1, "home": 0, "lft": 5},
+            {"id": 105, "menutype": "mainmenu", "title": "---", "type": "separator", "link": "", "level": 1,
+             "published": 1, "access": 1, "home": 0, "lft": 6},
+            {"id": 106, "menutype": "mainmenu", "title": "Hidden", "type": "component", "link": f"{link}featured",
+             "level": 1, "published": 0, "access": 1, "home": 0, "lft": 7},
+            {"id": 107, "menutype": "mainmenu", "title": "Contact", "type": "component",
+             "link": "index.php?option=com_contact&view=contact&id=1", "level": 1, "published": 1, "access": 1,
+             "home": 0, "lft": 8},
+            {"id": 108, "menutype": "mainmenu", "title": "Weather", "type": "url", "link": "https://example.org/wx",
+             "level": 1, "published": 1, "access": 1, "home": 0, "lft": 9},
+            {"id": 109, "menutype": "mainmenu", "title": "Bad link", "type": "url", "link": "javascript:alert(1)",
+             "level": 1, "published": 1, "access": 1, "home": 0, "lft": 10},
+            {"id": 110, "menutype": "mainmenu", "title": "Everything", "type": "component", "link": f"{link}categories",
+             "level": 1, "published": 1, "access": 1, "home": 0, "lft": 11},
+            {"id": 111, "menutype": "mainmenu", "title": "Same as Home", "type": "alias", "link": "index.php?Itemid=",
+             "level": 1, "published": 1, "access": 1, "home": 0, "lft": 12},
+            {"id": 201, "menutype": "footer", "title": "Privacy", "type": "component", "link": f"{link}article&id=2",
+             "level": 1, "published": 1, "access": 1, "home": 0, "lft": 20},
+        ]
         self.config: dict[str, Any] = {"offline": False, "sitename": "Cassar Farms", "debug": False, "caching": 0}
         self.version = "6.2.2"
         self.token = TOKEN
@@ -169,6 +198,7 @@ class FakeJoomla:
             "users": "users",
             "config": "config",
             "extensions": "extensions",
+            "menus": "menus",
         }.get(path.split("/", 1)[0], "")
         if section in self.status:
             return _error(self.status[section], "Not allowed" if self.status[section] == 403 else "Not found")
@@ -203,6 +233,15 @@ class FakeJoomla:
             return _error(HTTPStatus.NOT_FOUND, "Resource not found")
         if path == "content/categories" and method == "GET":
             return self._list(method, url, self.categories, "categories")
+        if path == "menus/site/items" and method == "GET":
+            # The list leaves out the parameters, as Joomla's does: they are on the item alone.
+            items = [{k: v for k, v in i.items() if k != "params"} for i in sorted(self.menu, key=lambda i: i["lft"])]
+            return self._list(method, url, items, "items")
+        if (m := re.fullmatch(r"menus/site/items/(\d+)", path)) and method == "GET":
+            for item in self.menu:
+                if item["id"] == int(m.group(1)):
+                    return AiohttpClientMockResponse(method, url, json={"data": _resource("items", item)})
+            return _error(HTTPStatus.NOT_FOUND, "Resource not found")
         if path == "users" and method == "GET":
             return self._list(method, url, self._users(url), "users")
         if path == "config/application" and method == "GET":
