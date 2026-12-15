@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["custom_components.joomla"]

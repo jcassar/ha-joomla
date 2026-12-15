@@ -1,0 +1,47 @@
+PROPRIETARY LICENSE
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+
+This repository and everything in it (the "Materials") are the confidential, proprietary property of
+Cassar & Son Industries L.L.C., Austin, Texas (the "Company"). The Materials include the source code, the Home
+Assistant integration, the Joomla plugin, scripts, tests, images, documents and data. They are protected by
+copyright and other intellectual property laws.
+
+1. No license granted. No right or license to the Materials is granted by implication, estoppel or otherwise,
+   except as expressly given in a separate written agreement signed by an authorized officer of the Company.
+
+2. Restrictions. Without the Company's prior written permission, you may not, in whole or in part:
+   a. copy, reproduce, modify, translate or create derivative works of the Materials;
+   b. distribute, publish, sublicense, sell, lease, lend or otherwise make the Materials available to anyone;
+   c. manufacture, or have manufactured, any product based on the Materials;
+   d. reverse engineer, decompile or disassemble any part of the Materials, except as applicable law expressly
+      permits despite this restriction; or
+   e. remove or alter any copyright, trademark or proprietary notice in the Materials.
+
+3. Authorized access. People given access to this repository by the Company may view and use the Materials only
+   for the Company's internal purposes, and only for as long as the Company allows that access. Access ends
+   automatically when it is withdrawn, or when these terms are broken. The person must then stop using the
+   Materials and destroy any copies.
+
+4. Confidentiality. The Materials are confidential. Anyone with access must protect them with at least
+   reasonable care, and must not disclose them to any third party.
+
+5. Third-party components. Some files reference or include third-party software, libraries or data (for example
+   Home Assistant and Joomla). Those components remain under their own licenses. This license does not change
+   those licenses, and does not claim ownership of those components.
+
+6. Trademarks. Company names, product names and logos are trademarks of their respective owners. This license
+   grants no right to use any of them.
+
+7. No warranty. THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+   BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND
+   NON-INFRINGEMENT.
+
+8. Limitation of liability. TO THE FULLEST EXTENT PERMITTED BY LAW, IN NO EVENT SHALL THE COMPANY BE LIABLE FOR
+   ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+   CONNECTION WITH THE MATERIALS OR THEIR USE.
+
+9. Governing law. These terms are governed by the laws of the State of Texas, United States, without regard to
+   its conflict-of-law rules.
+
+For licensing inquiries, contact Cassar & Son Industries L.L.C., Austin, Texas.

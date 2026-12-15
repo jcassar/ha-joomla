@@ -1,0 +1,68 @@
+# Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+name: Joomla end-to-end
+
+# A real Joomla (the release the site runs) on MySQL: the plugin installed from its zip, then the integration's
+# client and the plugin's webhook events checked against it (tests/e2e/).
+
+on:
+  push:
+    paths:
+      - "joomla/**"
+      - "custom_components/joomla/api.py"
+      - "custom_components/joomla/coordinator.py"
+      - "tests/e2e/**"
+      - "tools/build_plugin.py"
+      - ".github/workflows/joomla-e2e.yaml"
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Joomla ${{ matrix.joomla }} (PHP ${{ matrix.php }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - joomla: "6.2.2"
+            php: "8.3"
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: joomla
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, curl, zip, gd, intl, simplexml, json, mbstring
+          coverage: none
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Home Assistant (the coordinator's readers import it)
+        run: pip install -r requirements_test.txt
+      - run: python -I tools/build_plugin.py
+      - name: Install Joomla and the plugin
+        run: bash tests/e2e/setup_joomla.sh "${{ matrix.joomla }}"
+      - name: End-to-end checks
+        env:
+          JOOMLA_VERSION: ${{ matrix.joomla }}
+        run: python tests/e2e/e2e_joomla.py
+      - name: Joomla's logs
+        if: always()
+        run: |
+          tail -n 100 "$RUNNER_TEMP/php-server.log" || true
+          tail -n 50 "$RUNNER_TEMP"/joomla/administrator/logs/*.php || true

@@ -1,0 +1,205 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Joomla site",
+        "description": "Connect to a Joomla 4, 5 or 6 site through its Web Services API. In Joomla, make a user for Home Assistant (a Super User, for the maintenance switch), enable the **API Authentication - Web Services Joomla Token** and **User - Joomla API Token** plugins, and copy the token from that user's **Joomla API Token** tab.",
+        "data": {
+          "url": "Site address",
+          "api_token": "API token",
+          "verify_ssl": "Verify the certificate"
+        },
+        "data_description": {
+          "url": "The site's home page address, for example http://192.168.1.10 or https://www.example.com",
+          "api_token": "The token from the Home Assistant user's Joomla API Token tab.",
+          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https:// with a self-signed certificate."
+        }
+      },
+      "reauth_confirm": {
+        "title": "New API token",
+        "description": "The site at {url} refused the API token. Enter a new one.",
+        "data": {
+          "api_token": "API token"
+        },
+        "data_description": {
+          "api_token": "The token from the Home Assistant user's Joomla API Token tab."
+        }
+      },
+      "reconfigure": {
+        "title": "Joomla site",
+        "description": "Change the address or the certificate setting. The API token is kept.\n\nThe Joomla plugin (System - Home Assistant) sends the site's events to this webhook address:\n\n`{webhook_url}`",
+        "data": {
+          "url": "Site address",
+          "verify_ssl": "Verify the certificate"
+        },
+        "data_description": {
+          "url": "The site's home page address, for example http://192.168.1.10 or https://www.example.com",
+          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https:// with a self-signed certificate."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an http:// or https:// address.",
+      "invalid_auth": "The API token was refused. Check that the two token plugins are enabled and that the token is enabled on the user.",
+      "ssl_error": "The site's certificate was refused. Turn off Verify the certificate for a self-signed certificate.",
+      "cannot_connect": "Cannot reach Joomla's API at this address. Check the address, and that the site answers on /api/index.php/v1.",
+      "nothing_readable": "The token works, but its user may not read articles, users or the configuration. Give it more rights, or enable the Web Services - Content, Users and Config plugins.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This site is already set up.",
+      "reauth_successful": "The new token works.",
+      "reconfigure_successful": "The settings were changed."
+    },
+    "create_entry": {
+      "default": "The site is set up. For its events (sign-ins, new articles, registrations, contact messages, updates), install the **System - Home Assistant** plugin in Joomla and paste this webhook address into its settings:\n\n`{webhook_url}`\n\nYou can see it again later under this site's **Reconfigure**."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "api": { "name": "API" },
+      "debug": { "name": "Debug mode" }
+    },
+    "event": {
+      "event_sign_in": {
+        "name": "Sign-ins",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "login": "Signed in",
+              "login_failed": "Sign-in failed",
+              "logout": "Signed out"
+            }
+          }
+        }
+      },
+      "event_content": {
+        "name": "Content",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "article_added": "Article added",
+              "article_updated": "Article updated",
+              "article_published": "Article published",
+              "article_unpublished": "Article unpublished",
+              "article_archived": "Article archived",
+              "article_trashed": "Article trashed",
+              "article_deleted": "Article deleted"
+            }
+          }
+        }
+      },
+      "event_users": {
+        "name": "Users",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "user_registered": "User registered",
+              "user_added": "User added",
+              "user_deleted": "User deleted"
+            }
+          }
+        }
+      },
+      "event_contact": {
+        "name": "Contact form",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "contact_submitted": "Message received"
+            }
+          }
+        }
+      },
+      "event_system": {
+        "name": "System",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "joomla_updated": "Joomla updated",
+              "extension_installed": "Extension installed",
+              "extension_updated": "Extension updated",
+              "extension_uninstalled": "Extension uninstalled",
+              "config_saved": "Configuration saved",
+              "test": "Test"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "articles_published": { "name": "Published articles", "unit_of_measurement": "articles" },
+      "articles_unpublished": { "name": "Unpublished articles", "unit_of_measurement": "articles" },
+      "articles_featured": { "name": "Featured articles", "unit_of_measurement": "articles" },
+      "articles_archived": { "name": "Archived articles", "unit_of_measurement": "articles" },
+      "articles_trashed": { "name": "Trashed articles", "unit_of_measurement": "articles" },
+      "latest_article": {
+        "name": "Latest article",
+        "state_attributes": {
+          "article_id": { "name": "Article ID" },
+          "alias": { "name": "Alias" },
+          "hits": { "name": "Hits" },
+          "featured": { "name": "Featured" }
+        }
+      },
+      "latest_article_published": { "name": "Latest article published" },
+      "users_total": { "name": "Users", "unit_of_measurement": "users" },
+      "users_new_24h": { "name": "New users (24 h)", "unit_of_measurement": "users" },
+      "users_visited_24h": { "name": "Visitors signed in (24 h)", "unit_of_measurement": "users" },
+      "users_unactivated": { "name": "Users awaiting activation", "unit_of_measurement": "users" },
+      "users_blocked": { "name": "Blocked users", "unit_of_measurement": "users" },
+      "version": { "name": "Joomla version" }
+    },
+    "switch": {
+      "offline": { "name": "Site offline" }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": { "message": "The Joomla site refused the API token." },
+    "cannot_connect": { "message": "Cannot read the Joomla site: {error}" },
+    "nothing_readable": { "message": "The API token's user may no longer read anything on the Joomla site." },
+    "offline_forbidden": { "message": "Only a Super User's token may take the site offline." },
+    "forbidden": { "message": "The API token's user is not allowed to do this in Joomla." },
+    "article_not_found": { "message": "There is no such article." },
+    "refused": { "message": "Joomla refused it: {error}" },
+    "request_failed": { "message": "The Joomla site did not do it: {error}" },
+    "entry_not_loaded": { "message": "The Joomla site {entry_id} is not set up or not loaded." },
+    "entry_required": { "message": "More than one Joomla site is set up: choose one." }
+  },
+  "selector": {
+    "article_state": {
+      "options": {
+        "published": "Published",
+        "unpublished": "Unpublished",
+        "archived": "Archived",
+        "trashed": "Trashed"
+      }
+    }
+  },
+  "services": {
+    "create_article": {
+      "name": "Create article",
+      "description": "Writes a new article on the Joomla site, for example a notice when the power goes out. Returns the new article's ID.",
+      "fields": {
+        "config_entry_id": { "name": "Site", "description": "The Joomla site. Needed only when more than one is set up." },
+        "title": { "name": "Title", "description": "The article's title." },
+        "text": { "name": "Text", "description": "The article's text, as HTML." },
+        "category_id": { "name": "Category ID", "description": "The ID of the article's category (2 is Uncategorised on a new site)." },
+        "state": { "name": "State", "description": "Published, or saved unpublished for review." },
+        "featured": { "name": "Featured", "description": "Shows it on the home page's featured list." },
+        "language": { "name": "Language", "description": "The article's language code, or * for all." },
+        "alias": { "name": "Alias", "description": "The article's address name. Made from the title when left empty." },
+        "note": { "name": "Note", "description": "A note shown only in the administrator's article list." }
+      }
+    },
+    "set_article_state": {
+      "name": "Set article state",
+      "description": "Publishes, unpublishes, archives or trashes an article.",
+      "fields": {
+        "config_entry_id": { "name": "Site", "description": "The Joomla site. Needed only when more than one is set up." },
+        "article_id": { "name": "Article ID", "description": "The article's ID, as Joomla's article list shows it." },
+        "state": { "name": "State", "description": "The article's new state." }
+      }
+    }
+  }
+}

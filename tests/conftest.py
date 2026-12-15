@@ -1,0 +1,208 @@
+"""Fixtures: a fake Joomla 6 site answering its Web Services API on a mocked HTTP session.
+
+FakeJoomla answers as Joomla's API does (JSON:API documents, meta total-pages, filter[...] and page[limit]
+parameters, 401/403/404 errors), from small in-memory tables.
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from http import HTTPStatus
+import math
+import re
+from typing import Any
+
+import pytest
+from yarl import URL
+
+from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_VERIFY_SSL, CONF_WEBHOOK_ID
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
+
+from custom_components.joomla.const import DOMAIN
+
+SITE = "http://joomla.test"
+API = f"{SITE}/api/index.php/v1/"
+TOKEN = "c2hhMjU2OjQyOnRlc3Q="
+WEBHOOK_ID = "joomla_test_webhook"
+
+
+def _error(status: int, title: str) -> AiohttpClientMockResponse:
+    return AiohttpClientMockResponse(
+        "GET", URL(API), status=status, json={"errors": [{"title": title, "code": status}]}
+    )
+
+
+class FakeJoomla:
+    """A Joomla site's API, in memory."""
+
+    def __init__(self) -> None:
+        self.articles: list[dict[str, Any]] = [
+            {"id": 1, "title": "Welcome", "alias": "welcome", "state": 1, "featured": 1,
+             "publish_up": "2026-11-01 08:00:00", "hits": 120, "catid": 2},
+            {"id": 2, "title": "Generator test on Saturday", "alias": "generator-test", "state": 1, "featured": 0,
+             "publish_up": "2026-12-14 17:30:00", "hits": 7, "catid": 2},
+            {"id": 3, "title": "Draft", "alias": "draft", "state": 0, "featured": 0,
+             "publish_up": "2026-12-15 09:00:00", "hits": 0, "catid": 2},
+            {"id": 4, "title": "Old news", "alias": "old-news", "state": 2, "featured": 0,
+             "publish_up": "2025-01-01 00:00:00", "hits": 3, "catid": 2},
+            {"id": 5, "title": "Spam", "alias": "spam", "state": -2, "featured": 0,
+             "publish_up": "2026-01-01 00:00:00", "hits": 0, "catid": 2},
+        ]
+        self.users: list[dict[str, Any]] = [
+            {"id": 42, "username": "homeassistant", "block": 0, "activation": "",
+             "registerDate": "2026-01-01 00:00:00", "lastvisitDate": "2026-12-15 11:00:00"},
+            {"id": 43, "username": "jp", "block": 0, "activation": "",
+             "registerDate": "2026-12-15 06:00:00", "lastvisitDate": "2026-12-15 06:30:00"},
+            {"id": 44, "username": "pending", "block": 1, "activation": "abc123",
+             "registerDate": "2026-12-15 07:00:00", "lastvisitDate": None},
+        ]
+        self.config: dict[str, Any] = {"offline": False, "sitename": "Cassar Farms", "debug": False, "caching": 0}
+        self.version = "6.2.2"
+        self.token = TOKEN
+        self.token_ok = True
+        self.down = False
+        self.status: dict[str, int] = {}  # section ("articles", "users", "config", "extensions") -> forced status
+        self.requests: list[tuple[str, str, Any]] = []
+        self.next_id = 100
+
+    # ---- helpers -------------------------------------------------------------------------------------------------
+
+    def _list(self, method: str, url: URL, items: list[dict[str, Any]], kind: str) -> AiohttpClientMockResponse:
+        limit = int(url.query.get("page[limit]", 20)) or 20
+        pages = math.ceil(len(items) / limit)
+        data = [
+            {"type": kind, "id": str(item["id"]), "attributes": {k: v for k, v in item.items() if k != "id"}}
+            for item in items[:limit]
+        ]
+        return AiohttpClientMockResponse(method, url, json={"data": data, "meta": {"total-pages": pages}})
+
+    def _articles(self, url: URL) -> list[dict[str, Any]]:
+        q = url.query
+        items = list(self.articles)
+        if "filter[state]" in q:
+            items = [a for a in items if a["state"] == int(q["filter[state]"])]
+        else:
+            items = [a for a in items if a["state"] in (0, 1)]
+        if "filter[featured]" in q:
+            items = [a for a in items if a["featured"] == int(q["filter[featured]"])]
+        if q.get("list[ordering]") == "a.publish_up":
+            items.sort(key=lambda a: a["publish_up"], reverse=q.get("list[direction]", "").upper() == "DESC")
+        return items
+
+    def _users(self, url: URL) -> list[dict[str, Any]]:
+        q = url.query
+        items = list(self.users)
+        if "filter[state]" in q:
+            items = [u for u in items if u["block"] == int(q["filter[state]"])]
+        if q.get("filter[active]") == "1":
+            items = [u for u in items if u["activation"] not in ("", "0")]
+        for key, field in (("filter[registrationDateStart]", "registerDate"),
+                           ("filter[lastVisitDateStart]", "lastvisitDate")):
+            if key in q:
+                # Joomla's own check: RFC 3339, with its offset (a "+" that arrives as a space is refused).
+                since = datetime.strptime(q[key], "%Y-%m-%dT%H:%M:%S%z").strftime("%Y-%m-%d %H:%M:%S")
+                items = [u for u in items if u[field] and u[field] >= since]
+        return items
+
+    # ---- the API -------------------------------------------------------------------------------------------------
+
+    async def handle(self, method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
+        """One request to /api/index.php/v1/..."""
+        self.requests.append((method.upper(), str(url), data))
+        if self.down:
+            return AiohttpClientMockResponse(method, url, exc=__import__("aiohttp").ClientConnectionError("down"))
+        if not self.token_ok:
+            return _error(HTTPStatus.UNAUTHORIZED, "Forbidden")
+        path = url.path.split("/api/index.php/v1/", 1)[1]
+        section = {
+            "content": "articles",
+            "users": "users",
+            "config": "config",
+            "extensions": "extensions",
+        }.get(path.split("/", 1)[0], "")
+        if section in self.status:
+            return _error(self.status[section], "Not allowed" if self.status[section] == 403 else "Not found")
+        method = method.upper()
+        if path == "content/articles" and method == "GET":
+            return self._list(method, url, self._articles(url), "articles")
+        if path == "content/articles" and method == "POST":
+            if not str(data.get("title", "")).strip() or not data.get("catid"):
+                return _error(HTTPStatus.BAD_REQUEST, "Field required: Title")
+            article = {"id": self.next_id, "title": data["title"], "alias": data.get("alias") or "new-article",
+                       "state": data.get("state", 1), "featured": data.get("featured", 0),
+                       "publish_up": "2026-12-15 12:00:00", "hits": 0, "catid": data["catid"]}
+            self.next_id += 1
+            self.articles.append(article)
+            return AiohttpClientMockResponse(
+                method, url, json={"data": {"type": "articles", "id": str(article["id"]),
+                                            "attributes": {k: v for k, v in article.items() if k != "id"}}}
+            )
+        if (m := re.fullmatch(r"content/articles/(\d+)", path)) and method == "PATCH":
+            for article in self.articles:
+                if article["id"] == int(m.group(1)):
+                    article.update(data)
+                    return AiohttpClientMockResponse(method, url, json={"data": {"id": m.group(1)}})
+            return _error(HTTPStatus.NOT_FOUND, "Resource not found")
+        if path == "users" and method == "GET":
+            return self._list(method, url, self._users(url), "users")
+        if path == "config/application" and method == "GET":
+            items = [{"id": None, **{k: v}} for k, v in self.config.items()]
+            limit = int(url.query.get("page[limit]", 20))
+            return AiohttpClientMockResponse(
+                method, url,
+                json={"data": [{"type": "application", "attributes": {k: v for k, v in i.items() if k != "id"}}
+                               for i in items[:limit]],
+                      "meta": {"total-pages": math.ceil(len(items) / limit)}},
+            )
+        if path == "config/application" and method == "PATCH":
+            self.config.update(data)
+            return AiohttpClientMockResponse(method, url, status=HTTPStatus.OK, json={"data": []})
+        if path == "extensions" and method == "GET":
+            assert url.query.get("core") == "true" and url.query.get("type") == "file"
+            return self._list(method, url, [{"id": 239, "name": "files_joomla", "version": self.version}], "manage")
+        return _error(HTTPStatus.NOT_FOUND, "Resource not found")
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Loads custom_components/ in every test."""
+
+
+@pytest.fixture
+def joomla(aioclient_mock: AiohttpClientMocker) -> FakeJoomla:
+    """The fake site, answering every method on its API."""
+    fake = FakeJoomla()
+    pattern = re.compile(r"^" + re.escape(API))
+    for verb in ("get", "post", "patch"):
+        getattr(aioclient_mock, verb)(pattern, side_effect=fake.handle)
+    return fake
+
+
+def entry_data(**kw: Any) -> dict[str, Any]:
+    data = {CONF_URL: SITE, CONF_API_TOKEN: TOKEN, CONF_VERIFY_SSL: True, CONF_WEBHOOK_ID: WEBHOOK_ID}
+    data.update(kw)
+    return data
+
+
+@pytest.fixture
+def config_entry() -> MockConfigEntry:
+    """The entry for the fake site (not added to hass yet)."""
+    return MockConfigEntry(domain=DOMAIN, title="Cassar Farms", unique_id=SITE, data=entry_data())
+
+
+@pytest.fixture
+async def setup_integration(
+    hass: HomeAssistant, joomla: FakeJoomla, config_entry: MockConfigEntry
+) -> MockConfigEntry:
+    """The integration set up against the fake site."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    return config_entry

@@ -1,0 +1,61 @@
+# Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Home Assistant this integration supports (hacs.json), as pinned in requirements_test.txt.
+          - name: oldest supported
+            python: "3.13"
+            harness: "-r requirements_test.txt"
+          # The newest Home Assistant the test harness covers: catches deprecations that became errors.
+          - name: newest
+            python: "3.14"
+            harness: "pytest-homeassistant-custom-component pytest-cov"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ${{ matrix.harness }}
+      - run: pip show homeassistant | head -2
+      - run: pytest --cov --cov-report=term-missing --cov-fail-under=95
+
+  php:
+    name: Joomla plugin (PHP ${{ matrix.php }} lint)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.4"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: find joomla -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Manifest is well-formed XML
+        run: php -r 'exit(simplexml_load_file("joomla/plg_system_homeassistant/homeassistant.xml") ? 0 : 1);'
+      - name: Language files parse
+        run: |
+          for f in joomla/plg_system_homeassistant/language/*/*.ini; do
+            php -r 'exit(parse_ini_file($argv[1]) === false ? 1 : 0);' "$f" || { echo "bad: $f"; exit 1; }
+          done
+      - name: The zip builds (versions match)
+        run: python3 -I tools/build_plugin.py

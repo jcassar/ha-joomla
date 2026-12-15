@@ -1,0 +1,155 @@
+"""The integration's actions: create an article, and publish, unpublish, archive or trash one.
+
+The token's user needs Joomla's create or edit-state permission in the article's category; Joomla checks it.
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+"""
+
+from __future__ import annotations
+
+from typing import Any, NoReturn
+
+import voluptuous as vol
+
+from homeassistant.const import ATTR_CONFIG_ENTRY_ID
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+
+from .api import JoomlaError, JoomlaForbiddenError, JoomlaNotFoundError, JoomlaRequestError
+from .const import ARTICLE_STATES, DOMAIN
+from .coordinator import JoomlaConfigEntry
+
+SERVICE_CREATE_ARTICLE = "create_article"
+SERVICE_SET_ARTICLE_STATE = "set_article_state"
+
+ATTR_TITLE = "title"
+ATTR_TEXT = "text"
+ATTR_CATEGORY_ID = "category_id"
+ATTR_STATE = "state"
+ATTR_FEATURED = "featured"
+ATTR_LANGUAGE = "language"
+ATTR_ALIAS = "alias"
+ATTR_NOTE = "note"
+ATTR_ARTICLE_ID = "article_id"
+
+# Joomla's "Uncategorised" category for articles on a new site.
+DEFAULT_CATEGORY = 2
+
+ENTRY = {vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string}
+
+CREATE_SCHEMA = vol.Schema(
+    {
+        **ENTRY,
+        vol.Required(ATTR_TITLE): vol.All(cv.string, vol.Length(min=1, max=255)),
+        vol.Required(ATTR_TEXT): cv.string,
+        vol.Optional(ATTR_CATEGORY_ID, default=DEFAULT_CATEGORY): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Optional(ATTR_STATE, default="published"): vol.In(list(ARTICLE_STATES)),
+        vol.Optional(ATTR_FEATURED, default=False): cv.boolean,
+        vol.Optional(ATTR_LANGUAGE, default="*"): vol.All(cv.string, vol.Length(min=1, max=7)),
+        vol.Optional(ATTR_ALIAS): vol.All(cv.string, vol.Length(max=400)),
+        vol.Optional(ATTR_NOTE): vol.All(cv.string, vol.Length(max=255)),
+    }
+)
+
+STATE_SCHEMA = vol.Schema(
+    {
+        **ENTRY,
+        vol.Required(ATTR_ARTICLE_ID): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Required(ATTR_STATE): vol.In(list(ARTICLE_STATES)),
+    }
+)
+
+
+def _entry(hass: HomeAssistant, call: ServiceCall) -> JoomlaConfigEntry:
+    """The site the call names, or the only one."""
+    loaded = hass.config_entries.async_loaded_entries(DOMAIN)
+    entry_id = call.data.get(ATTR_CONFIG_ENTRY_ID)
+    if entry_id:
+        for entry in loaded:
+            if entry.entry_id == entry_id:
+                return entry
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="entry_not_loaded",
+            translation_placeholders={"entry_id": entry_id},
+        )
+    if len(loaded) == 1:
+        return loaded[0]
+    raise ServiceValidationError(translation_domain=DOMAIN, translation_key="entry_required")
+
+
+def _raise(err: JoomlaError) -> NoReturn:
+    if isinstance(err, JoomlaForbiddenError):
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="forbidden") from err
+    if isinstance(err, JoomlaNotFoundError):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="article_not_found") from err
+    if isinstance(err, JoomlaRequestError):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="refused",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    raise HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="request_failed",
+        translation_placeholders={"error": str(err)},
+    ) from err
+
+
+async def _create_article(call: ServiceCall) -> ServiceResponse:
+    entry = _entry(call.hass, call)
+    coordinator = entry.runtime_data
+    fields: dict[str, Any] = {
+        "title": call.data[ATTR_TITLE],
+        "articletext": call.data[ATTR_TEXT],
+        "catid": call.data[ATTR_CATEGORY_ID],
+        "state": ARTICLE_STATES[call.data[ATTR_STATE]],
+        "featured": 1 if call.data[ATTR_FEATURED] else 0,
+        "language": call.data[ATTR_LANGUAGE],
+    }
+    if call.data.get(ATTR_ALIAS):
+        fields["alias"] = call.data[ATTR_ALIAS]
+    if call.data.get(ATTR_NOTE):
+        fields["note"] = call.data[ATTR_NOTE]
+    try:
+        article = await coordinator.client.async_create_article(fields)
+    except JoomlaError as err:
+        _raise(err)
+    await coordinator.async_request_refresh()
+    article_id = article.get("id")
+    return {
+        "article_id": int(article_id) if str(article_id).isdigit() else article_id,
+        "alias": article.get("alias"),
+    }
+
+
+async def _set_article_state(call: ServiceCall) -> None:
+    entry = _entry(call.hass, call)
+    coordinator = entry.runtime_data
+    try:
+        await coordinator.client.async_update_article(
+            call.data[ATTR_ARTICLE_ID], {"state": ARTICLE_STATES[call.data[ATTR_STATE]]}
+        )
+    except JoomlaError as err:
+        _raise(err)
+    await coordinator.async_request_refresh()
+
+
+@callback
+def async_setup_services(hass: HomeAssistant) -> None:
+    """Registers the actions (once, for every site)."""
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CREATE_ARTICLE,
+        _create_article,
+        schema=CREATE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(DOMAIN, SERVICE_SET_ARTICLE_STATE, _set_article_state, schema=STATE_SCHEMA)

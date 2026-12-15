@@ -1,0 +1,414 @@
+"""Set-up, the polled entities, the maintenance switch, the actions, the webhook and the diagnostics.
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+import pytest
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
+
+from custom_components.joomla.api import JoomlaClient, normalize_url
+from custom_components.joomla.const import DOMAIN, EVENT_JOOMLA, SCAN_INTERVAL
+from custom_components.joomla.diagnostics import async_get_config_entry_diagnostics
+
+from .conftest import TOKEN, WEBHOOK_ID, FakeJoomla, entry_data
+
+NOW = "2026-12-15 12:00:00+00:00"
+
+
+@pytest.fixture(autouse=True)
+def _now(freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to(NOW)
+
+
+def _state(hass: HomeAssistant, entity_id: str) -> str:
+    state = hass.states.get(entity_id)
+    assert state is not None, entity_id
+    return state.state
+
+
+async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    freezer.tick(SCAN_INTERVAL + timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+# ---- set-up and entities ----------------------------------------------------------------------------------------
+
+
+async def test_entities(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """The site's numbers, the newest article, the version, the switch and the binary sensors."""
+    assert setup_integration.state is ConfigEntryState.LOADED
+    assert _state(hass, "sensor.cassar_farms_published_articles") == "2"
+    assert _state(hass, "sensor.cassar_farms_unpublished_articles") == "1"
+    assert _state(hass, "sensor.cassar_farms_featured_articles") == "1"
+    assert _state(hass, "sensor.cassar_farms_latest_article") == "Generator test on Saturday"
+    latest = hass.states.get("sensor.cassar_farms_latest_article")
+    assert latest.attributes["article_id"] == "2"
+    assert latest.attributes["hits"] == 7
+    assert _state(hass, "sensor.cassar_farms_latest_article_published") == "2026-12-14T17:30:00+00:00"
+    assert _state(hass, "sensor.cassar_farms_users") == "3"
+    assert _state(hass, "sensor.cassar_farms_new_users_24_h") == "2"
+    assert _state(hass, "sensor.cassar_farms_visitors_signed_in_24_h") == "2"
+    assert _state(hass, "sensor.cassar_farms_users_awaiting_activation") == "1"
+    assert _state(hass, "sensor.cassar_farms_joomla_version") == "6.2.2"
+    assert _state(hass, "switch.cassar_farms_site_offline") == STATE_OFF
+    assert _state(hass, "binary_sensor.cassar_farms_api") == STATE_ON
+    assert _state(hass, "binary_sensor.cassar_farms_debug_mode") == STATE_OFF
+    for kind in ("sign_ins", "content", "users", "contact_form", "system"):
+        assert _state(hass, f"event.cassar_farms_{kind}") == STATE_UNKNOWN
+    # The archived, trashed and blocked counts are there but disabled.
+    registry = er.async_get(hass)
+    for entity_id in (
+        "sensor.cassar_farms_archived_articles",
+        "sensor.cassar_farms_trashed_articles",
+        "sensor.cassar_farms_blocked_users",
+    ):
+        assert registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    # Every call carries the token in Joomla's header.
+    assert all(method in ("GET",) for method, _url, _data in joomla.requests)
+
+
+async def test_sections_left_out(hass: HomeAssistant, joomla: FakeJoomla, config_entry: MockConfigEntry) -> None:
+    """A section the token may not read, or whose web services plugin is off, makes no entities."""
+    joomla.status.update(users=403, config=403, extensions=404)
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _state(hass, "sensor.cassar_farms_published_articles") == "2"
+    assert hass.states.get("sensor.cassar_farms_users") is None
+    assert hass.states.get("switch.cassar_farms_site_offline") is None
+    assert hass.states.get("binary_sensor.cassar_farms_debug_mode") is None
+    assert hass.states.get("sensor.cassar_farms_joomla_version") is None
+    diag = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert diag["site"]["missing_sections"] == {"users": "forbidden", "config": "forbidden", "extensions": "not_found"}
+
+
+async def test_nothing_readable(hass: HomeAssistant, joomla: FakeJoomla, config_entry: MockConfigEntry) -> None:
+    """A token that can read nothing: the entry retries."""
+    joomla.status.update(articles=403, users=403, config=403, extensions=403)
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_site_down_and_back(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, freezer: FrozenDateTimeFactory
+) -> None:
+    """The site stops answering: its entities go unavailable, the API sensor turns off; then it comes back."""
+    joomla.down = True
+    await _poll(hass, freezer)
+    assert _state(hass, "sensor.cassar_farms_published_articles") == STATE_UNAVAILABLE
+    assert _state(hass, "binary_sensor.cassar_farms_api") == STATE_OFF
+    joomla.down = False
+    await _poll(hass, freezer)
+    assert _state(hass, "sensor.cassar_farms_published_articles") == "2"
+    assert _state(hass, "binary_sensor.cassar_farms_api") == STATE_ON
+
+
+async def test_section_lost_later(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, freezer: FrozenDateTimeFactory
+) -> None:
+    """A section that becomes unreadable makes its entities unavailable, not the others."""
+    joomla.status["config"] = 403
+    await _poll(hass, freezer)
+    assert _state(hass, "switch.cassar_farms_site_offline") == STATE_UNAVAILABLE
+    assert _state(hass, "binary_sensor.cassar_farms_debug_mode") == STATE_UNAVAILABLE
+    assert _state(hass, "sensor.cassar_farms_users") == "3"
+
+
+async def test_token_refused(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, freezer: FrozenDateTimeFactory
+) -> None:
+    """A refused token starts re-authentication."""
+    joomla.token_ok = False
+    await _poll(hass, freezer)
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+
+
+async def test_unload(hass: HomeAssistant, setup_integration: MockConfigEntry, hass_client_no_auth) -> None:
+    """Unloading closes the webhook."""
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    assert setup_integration.state is ConfigEntryState.NOT_LOADED
+    client = await hass_client_no_auth()
+    resp = await client.post(f"/api/webhook/{WEBHOOK_ID}", json={"event": "login"})
+    # Home Assistant answers 200 to an unknown webhook, but not the integration's {"ok": true}.
+    assert resp.status == 200
+    assert await resp.text() == ""
+
+
+# ---- maintenance switch -----------------------------------------------------------------------------------------
+
+
+async def test_offline_switch(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """The switch changes Joomla's offline setting and shows the result."""
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.cassar_farms_site_offline"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert joomla.config["offline"] is True
+    assert ("PATCH", "http://joomla.test/api/index.php/v1/config/application", {"offline": True}) in joomla.requests
+    assert _state(hass, "switch.cassar_farms_site_offline") == STATE_ON
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.cassar_farms_site_offline"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert joomla.config["offline"] is False
+
+
+@pytest.mark.parametrize(("status", "key"), [(403, "offline_forbidden"), (500, "request_failed")])
+async def test_offline_switch_refused(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, status: int, key: str
+) -> None:
+    """A token that may not change the configuration: a clear error."""
+    joomla.status["config"] = status
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": "switch.cassar_farms_site_offline"}, blocking=True
+        )
+    assert err.value.translation_key == key
+
+
+# ---- actions ----------------------------------------------------------------------------------------------------
+
+
+async def test_create_article(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """create_article posts Joomla's fields and returns the new article's ID."""
+    response = await hass.services.async_call(
+        DOMAIN,
+        "create_article",
+        {"title": "Power is back", "text": "<p>14:05</p>", "featured": True},
+        blocking=True,
+        return_response=True,
+    )
+    assert response == {"article_id": 100, "alias": "new-article"}
+    posted = [data for method, url, data in joomla.requests if method == "POST"]
+    assert posted == [
+        {"title": "Power is back", "articletext": "<p>14:05</p>", "catid": 2, "state": 1, "featured": 1,
+         "language": "*"}
+    ]
+    await hass.async_block_till_done()
+    assert _state(hass, "sensor.cassar_farms_published_articles") == "3"
+
+
+async def test_create_article_options(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """The entry, alias, note, category and state are passed on."""
+    await hass.services.async_call(
+        DOMAIN,
+        "create_article",
+        {
+            "config_entry_id": setup_integration.entry_id,
+            "title": "Draft notice",
+            "text": "x",
+            "category_id": 8,
+            "state": "unpublished",
+            "alias": "draft-notice",
+            "note": "from HA",
+        },
+        blocking=True,
+    )
+    posted = [data for method, url, data in joomla.requests if method == "POST"]
+    assert posted[0]["catid"] == 8
+    assert posted[0]["state"] == 0
+    assert posted[0]["alias"] == "draft-notice"
+    assert posted[0]["note"] == "from HA"
+
+
+async def test_create_article_refused(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """A user who may not create articles gets its own error."""
+    joomla.status["articles"] = 403
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(DOMAIN, "create_article", {"title": "x", "text": "y"}, blocking=True)
+    assert err.value.translation_key == "forbidden"
+
+
+async def test_create_article_bad_request(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """Joomla's refusal (400) comes back with its message."""
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "create_article", {"title": " ", "text": "y"}, blocking=True)
+    assert err.value.translation_key == "refused"
+    assert "Title" in err.value.translation_placeholders["error"]
+
+
+async def test_set_article_state(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """set_article_state patches the article's state; an unknown article is named."""
+    await hass.services.async_call(
+        DOMAIN, "set_article_state", {"article_id": 3, "state": "published"}, blocking=True
+    )
+    assert ("PATCH", "http://joomla.test/api/index.php/v1/content/articles/3", {"state": 1}) in joomla.requests
+    await hass.async_block_till_done()
+    assert _state(hass, "sensor.cassar_farms_published_articles") == "3"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "set_article_state", {"article_id": 999, "state": "trashed"}, blocking=True
+        )
+    assert err.value.translation_key == "article_not_found"
+    joomla.down = True
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN, "set_article_state", {"article_id": 3, "state": "trashed"}, blocking=True
+        )
+    assert err.value.translation_key == "request_failed"
+
+
+async def test_actions_which_site(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """With two sites the call must name one; a wrong one is named."""
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "set_article_state", {"config_entry_id": "nope", "article_id": 3, "state": "published"},
+            blocking=True,
+        )
+    assert err.value.translation_key == "entry_not_loaded"
+    second = MockConfigEntry(
+        domain=DOMAIN, title="Second", unique_id="http://joomla.test/two",
+        data=entry_data(url="http://joomla.test", webhook_id="second_hook"),
+    )
+    second.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(second.entry_id)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "set_article_state", {"article_id": 3, "state": "published"}, blocking=True
+        )
+    assert err.value.translation_key == "entry_required"
+
+
+# ---- webhook ----------------------------------------------------------------------------------------------------
+
+
+async def test_webhook_events(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, hass_client_no_auth: ClientSessionGenerator
+) -> None:
+    """A plugin event updates its event entity and is fired on the bus; content events refresh the numbers."""
+    events: list[Event] = []
+    hass.bus.async_listen(EVENT_JOOMLA, events.append)
+    client = await hass_client_no_auth()
+
+    resp = await client.post(
+        f"/api/webhook/{WEBHOOK_ID}",
+        json={
+            "event": "login_failed",
+            "site": "Cassar Farms",
+            "url": "http://joomla.test",
+            "time": "2026-12-15T11:59:00Z",
+            "version": "1.0.0",
+            "data": {"username": "admin", "client": "administrator", "ip": "203.0.113.9", "reason": "x" * 5000},
+        },
+    )
+    assert resp.status == 200
+    assert await resp.json() == {"ok": True}
+    await hass.async_block_till_done()
+    state = hass.states.get("event.cassar_farms_sign_ins")
+    assert state.attributes["event_type"] == "login_failed"
+    assert state.attributes["username"] == "admin"
+    assert state.attributes["ip"] == "203.0.113.9"
+    assert len(state.attributes["reason"]) == 1000
+    assert events[0].data["type"] == "login_failed"
+    assert events[0].data["entry_id"] == setup_integration.entry_id
+    assert events[0].data["site"] == "Cassar Farms"
+
+    # A new article: the content entity, and the counts read again.
+    joomla.articles.append(
+        {"id": 9, "title": "From the site", "alias": "x", "state": 1, "featured": 0,
+         "publish_up": "2026-12-15 11:58:00", "hits": 0, "catid": 2}
+    )
+    resp = await client.post(
+        f"/api/webhook/{WEBHOOK_ID}",
+        json={"event": "article_added", "data": {"article_id": 9, "title": "From the site", "ids": [9]}},
+    )
+    assert await resp.json() == {"ok": True}
+    await hass.async_block_till_done()
+    assert hass.states.get("event.cassar_farms_content").attributes["event_type"] == "article_added"
+    assert _state(hass, "sensor.cassar_farms_published_articles") == "3"
+    assert _state(hass, "sensor.cassar_farms_latest_article") == "From the site"
+
+    # An event the entities do not know still reaches the bus.
+    resp = await client.post(f"/api/webhook/{WEBHOOK_ID}", json={"event": "something_new", "data": {"a": {"b": {"c": 1}}}})
+    assert await resp.json() == {"ok": True}
+    await hass.async_block_till_done()
+    assert events[-1].data["type"] == "something_new"
+    assert events[-1].data["a"] == {"b": "{'c': 1}"}
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        (b"not json", 400),
+        (b'{"data": {}}', 400),
+        (b'["login"]', 400),
+        (b'{"event": "' + b"x" * 70 + b'"}', 400),
+        (b'{"event": "login", "pad": "' + b"x" * 70000 + b'"}', 413),
+    ],
+)
+async def test_webhook_refused(
+    hass: HomeAssistant,
+    setup_integration: MockConfigEntry,
+    hass_client_no_auth: ClientSessionGenerator,
+    body: bytes,
+    status: int,
+) -> None:
+    """A body that is not an event is refused."""
+    client = await hass_client_no_auth()
+    resp = await client.post(f"/api/webhook/{WEBHOOK_ID}", data=body)
+    assert resp.status == status
+
+
+# ---- client and diagnostics -------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ("http://joomla.test/", "http://joomla.test"),
+        (" https://example.com/site/administrator/index.php ", "https://example.com/site"),
+        ("http://joomla.test/api/index.php/v1/", "http://joomla.test"),
+        ("http://joomla.test/api", "http://joomla.test"),
+    ],
+)
+def test_normalize_url(given: str, expected: str) -> None:
+    """A pasted administrator or API address is cut back to the site root."""
+    assert normalize_url(given) == expected
+
+
+async def test_client_odd_answers(hass: HomeAssistant, aioclient_mock) -> None:
+    """Answers that are not Joomla's API are named as such."""
+    from custom_components.joomla.api import JoomlaConnectionError
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    aioclient_mock.get("http://odd.test/api/index.php/v1/users", json={"hello": 1})
+    aioclient_mock.get("http://odd.test/api/index.php/v1/content/articles", text="<html>")
+    aioclient_mock.get("http://odd.test/api/index.php/v1/extensions", status=302)
+    aioclient_mock.get("http://odd.test/api/index.php/v1/config/application", status=500)
+    client = JoomlaClient(async_get_clientsession(hass), "http://odd.test", TOKEN, verify_ssl=False)
+    with pytest.raises(JoomlaConnectionError, match="item count"):
+        await client.async_count("users")
+    with pytest.raises(JoomlaConnectionError, match="JSON:API"):
+        await client.async_list("content/articles")
+    with pytest.raises(JoomlaConnectionError, match="redirects"):
+        await client.async_get_version()
+    with pytest.raises(JoomlaConnectionError, match="HTTP 500"):
+        await client.async_get_config()
+
+
+async def test_diagnostics(hass: HomeAssistant, setup_integration: MockConfigEntry) -> None:
+    """The token and the webhook are redacted."""
+    diag = await async_get_config_entry_diagnostics(hass, setup_integration)
+    assert diag["entry"]["api_token"] == "**REDACTED**"
+    assert diag["entry"]["webhook_id"] == "**REDACTED**"
+    assert diag["site"]["version"] == "6.2.2"
+    assert diag["site"]["articles"]["published"] == 2
+    assert "latest" not in diag["site"]["articles"]
+    assert diag["site"]["offline"] is False

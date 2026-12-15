@@ -1,0 +1,17 @@
+{
+  "domain": "joomla",
+  "name": "Joomla",
+  "codeowners": [
+    "@jcassar"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "webhook"
+  ],
+  "documentation": "https://github.com/jcassar/ha-joomla",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/jcassar/ha-joomla/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

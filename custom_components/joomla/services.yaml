@@ -1,0 +1,74 @@
+# Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+create_article:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: joomla
+    title:
+      required: true
+      example: "Power is back"
+      selector:
+        text:
+    text:
+      required: true
+      example: "<p>The power came back at 14:05.</p>"
+      selector:
+        text:
+          multiline: true
+    category_id:
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
+    state:
+      default: published
+      selector:
+        select:
+          translation_key: article_state
+          options:
+            - published
+            - unpublished
+            - archived
+            - trashed
+    featured:
+      default: false
+      selector:
+        boolean:
+    language:
+      default: "*"
+      example: "en-GB"
+      selector:
+        text:
+    alias:
+      selector:
+        text:
+    note:
+      selector:
+        text:
+
+set_article_state:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: joomla
+    article_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100000000
+          mode: box
+    state:
+      required: true
+      selector:
+        select:
+          translation_key: article_state
+          options:
+            - published
+            - unpublished
+            - archived
+            - trashed

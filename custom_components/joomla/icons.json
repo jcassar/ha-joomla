@@ -1,0 +1,37 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "api": { "default": "mdi:web-check", "state": { "off": "mdi:web-off" } },
+      "debug": { "default": "mdi:bug-check", "state": { "on": "mdi:bug" } }
+    },
+    "event": {
+      "event_sign_in": { "default": "mdi:login" },
+      "event_content": { "default": "mdi:file-document-edit" },
+      "event_users": { "default": "mdi:account-plus" },
+      "event_contact": { "default": "mdi:email-receive" },
+      "event_system": { "default": "mdi:cog-sync" }
+    },
+    "sensor": {
+      "articles_published": { "default": "mdi:file-document-check" },
+      "articles_unpublished": { "default": "mdi:file-document-remove" },
+      "articles_featured": { "default": "mdi:star" },
+      "articles_archived": { "default": "mdi:archive" },
+      "articles_trashed": { "default": "mdi:delete" },
+      "latest_article": { "default": "mdi:newspaper-variant" },
+      "latest_article_published": { "default": "mdi:calendar-clock" },
+      "users_total": { "default": "mdi:account-group" },
+      "users_new_24h": { "default": "mdi:account-plus" },
+      "users_visited_24h": { "default": "mdi:account-clock" },
+      "users_unactivated": { "default": "mdi:account-question" },
+      "users_blocked": { "default": "mdi:account-cancel" },
+      "version": { "default": "mdi:package-variant" }
+    },
+    "switch": {
+      "offline": { "default": "mdi:web", "state": { "on": "mdi:web-off" } }
+    }
+  },
+  "services": {
+    "create_article": { "service": "mdi:file-document-plus" },
+    "set_article_state": { "service": "mdi:file-document-refresh" }
+  }
+}

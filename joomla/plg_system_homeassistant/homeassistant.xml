@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026 Cassar &amp; Son Industries L.L.C. All Rights Reserved. -->
+<extension type="plugin" group="system" method="upgrade">
+	<name>plg_system_homeassistant</name>
+	<author>Cassar &amp; Son Industries L.L.C.</author>
+	<creationDate>2026-12</creationDate>
+	<copyright>Copyright (c) 2026 Cassar &amp; Son Industries L.L.C. All Rights Reserved.</copyright>
+	<license>Proprietary: see the LICENSE file of github.com/jcassar/ha-joomla</license>
+	<authorUrl>https://github.com/jcassar/ha-joomla</authorUrl>
+	<version>1.0.0</version>
+	<description>PLG_SYSTEM_HOMEASSISTANT_XML_DESCRIPTION</description>
+	<namespace path="src">CassarSon\Plugin\System\HomeAssistant</namespace>
+	<files>
+		<folder plugin="homeassistant">services</folder>
+		<folder>src</folder>
+		<folder>language</folder>
+	</files>
+	<languages folder="language">
+		<language tag="en-GB">en-GB/plg_system_homeassistant.ini</language>
+		<language tag="en-GB">en-GB/plg_system_homeassistant.sys.ini</language>
+	</languages>
+	<config>
+		<fields name="params">
+			<fieldset name="basic">
+				<field
+					name="webhook_url"
+					type="url"
+					label="PLG_SYSTEM_HOMEASSISTANT_WEBHOOK_URL_LABEL"
+					description="PLG_SYSTEM_HOMEASSISTANT_WEBHOOK_URL_DESC"
+					hint="http://192.168.1.20:8123/api/webhook/..."
+					filter="url"
+					validate="url"
+					scheme="http,https"
+					size="80"
+				/>
+				<field
+					name="verify_ssl"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_VERIFY_SSL_LABEL"
+					description="PLG_SYSTEM_HOMEASSISTANT_VERIFY_SSL_DESC"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="timeout"
+					type="number"
+					label="PLG_SYSTEM_HOMEASSISTANT_TIMEOUT_LABEL"
+					description="PLG_SYSTEM_HOMEASSISTANT_TIMEOUT_DESC"
+					default="3"
+					min="1"
+					max="10"
+					filter="integer"
+				/>
+			</fieldset>
+			<fieldset name="events" label="PLG_SYSTEM_HOMEASSISTANT_FIELDSET_EVENTS">
+				<field
+					name="ev_login"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_EV_LOGIN_LABEL"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="ev_login_failed"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_EV_LOGIN_FAILED_LABEL"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="ev_logout"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_EV_LOGOUT_LABEL"
+					layout="joomla.form.field.radio.switcher"
+					default="0"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="login_clients"
+					type="list"
+					label="PLG_SYSTEM_HOMEASSISTANT_LOGIN_CLIENTS_LABEL"
+					description="PLG_SYSTEM_HOMEASSISTANT_LOGIN_CLIENTS_DESC"
+					default="both"
+					validate="options"
+					>
+					<option value="both">PLG_SYSTEM_HOMEASSISTANT_LOGIN_CLIENTS_BOTH</option>
+					<option value="site">PLG_SYSTEM_HOMEASSISTANT_LOGIN_CLIENTS_SITE</option>
+					<option value="administrator">PLG_SYSTEM_HOMEASSISTANT_LOGIN_CLIENTS_ADMIN</option>
+				</field>
+				<field
+					name="ev_users"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_EV_USERS_LABEL"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="ev_content"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_EV_CONTENT_LABEL"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="ev_contact"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_EV_CONTACT_LABEL"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="contact_message"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_CONTACT_MESSAGE_LABEL"
+					description="PLG_SYSTEM_HOMEASSISTANT_CONTACT_MESSAGE_DESC"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					showon="ev_contact:1"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+				<field
+					name="ev_system"
+					type="radio"
+					label="PLG_SYSTEM_HOMEASSISTANT_EV_SYSTEM_LABEL"
+					description="PLG_SYSTEM_HOMEASSISTANT_EV_SYSTEM_DESC"
+					layout="joomla.form.field.radio.switcher"
+					default="1"
+					filter="integer"
+					>
+					<option value="0">JNO</option>
+					<option value="1">JYES</option>
+				</field>
+			</fieldset>
+		</fields>
+	</config>
+</extension>
