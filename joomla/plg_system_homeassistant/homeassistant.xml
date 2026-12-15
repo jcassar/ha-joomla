@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Copyright (c) 2026 Cassar &amp; Son Industries L.L.C. All Rights Reserved. -->
+<!-- Copyright (c) 2026 Cassar &amp; Son Industries L.L.C. SPDX-License-Identifier: GPL-3.0-or-later -->
 <extension type="plugin" group="system" method="upgrade">
 	<name>plg_system_homeassistant</name>
 	<author>Cassar &amp; Son Industries L.L.C.</author>
 	<creationDate>2026-12</creationDate>
-	<copyright>Copyright (c) 2026 Cassar &amp; Son Industries L.L.C. All Rights Reserved.</copyright>
-	<license>Proprietary: see the LICENSE file of github.com/jcassar/ha-joomla</license>
+	<copyright>Copyright (c) 2026 Cassar &amp; Son Industries L.L.C.</copyright>
+	<license>GNU General Public License version 3 or later; see LICENSE</license>
 	<authorUrl>https://github.com/jcassar/ha-joomla</authorUrl>
 	<version>1.0.0</version>
 	<description>PLG_SYSTEM_HOMEASSISTANT_XML_DESCRIPTION</description>

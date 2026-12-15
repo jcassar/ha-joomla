@@ -1,7 +1,8 @@
 """Config flow: the site's address and a Joomla API token. The entry gets its own webhook, whose address the Joomla
 plugin needs: it is shown when the site is added, and again under Reconfigure.
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from __future__ import annotations

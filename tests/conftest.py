@@ -3,7 +3,8 @@
 FakeJoomla answers as Joomla's API does (JSON:API documents, meta total-pages, filter[...] and page[limit]
 parameters, 401/403/404 errors), from small in-memory tables.
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from __future__ import annotations

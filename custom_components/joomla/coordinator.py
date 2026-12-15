@@ -4,7 +4,8 @@ Each section (articles, users, global configuration, extensions) is read on its 
 not read (403), or whose "Web Services" plugin is off (404), comes back as None, and the entities that need it are
 not made, or are unavailable if it goes away later.
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from __future__ import annotations

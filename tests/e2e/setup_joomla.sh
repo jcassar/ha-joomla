@@ -3,7 +3,8 @@
 # 127.0.0.1, installs and enables the plugin from dist/, makes an API token for the admin, and serves the site on
 # http://127.0.0.1/. Writes the token to $RUNNER_TEMP/e2e_token. For the Joomla end-to-end workflow (GitHub Actions).
 #
-# Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+# Copyright (c) 2026 Cassar & Son Industries L.L.C.
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
 VERSION="$1"

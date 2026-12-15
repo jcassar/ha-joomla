@@ -3,7 +3,8 @@
 Changing it rewrites Joomla's configuration.php through the API, so the token's user must be a Super User and the
 file writable by the web server, as for a change in Global Configuration.
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from __future__ import annotations

@@ -1,6 +1,7 @@
 """Constants for the Joomla integration.
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from datetime import timedelta

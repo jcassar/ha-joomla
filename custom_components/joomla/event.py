@@ -1,7 +1,8 @@
 """Event entities: what the Joomla plugin reports to the webhook, one entity per kind (sign-ins, content, users,
 contact form, system).
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from __future__ import annotations

@@ -10,7 +10,8 @@ It checks that the integration reads what Joomla really answers (counts, configu
 article, the user filters with their dates), that its changes work (articles, maintenance mode), and that each site
 event reaches the webhook as the integration expects it, while Home Assistant's own API calls send nothing.
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from __future__ import annotations

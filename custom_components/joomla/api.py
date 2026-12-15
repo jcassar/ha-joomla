@@ -3,7 +3,8 @@
 It authenticates with a Joomla API token (the user's "Joomla API Token" tab) in the X-Joomla-Token header, which
 Apache passes on even where it drops the Authorization header. Answers are JSON:API documents.
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
 """
 
 from __future__ import annotations

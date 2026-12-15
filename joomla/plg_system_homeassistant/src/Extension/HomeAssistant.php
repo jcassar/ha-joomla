@@ -7,7 +7,8 @@
  * sign-in or a save does not lose them; under PHP-FPM the visitor's page is finished first). Sending never stops the
  * site: an unreachable Home Assistant only writes a line to the homeassistant.php log.
  *
- * Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+ * Copyright (c) 2026 Cassar & Son Industries L.L.C.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 namespace CassarSon\Plugin\System\HomeAssistant\Extension;

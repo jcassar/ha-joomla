@@ -140,6 +140,12 @@ refuses to build when they differ.
 
 ## License
 
-Proprietary. See [LICENSE](LICENSE).
+GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).
 
-Copyright (c) 2026 Cassar & Son Industries L.L.C. All Rights Reserved.
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
