@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jcassar/ha-joomla/main/images/logo_wordmark_dark.png">
+  <img alt="Joomla for Home Assistant" src="https://raw.githubusercontent.com/jcassar/ha-joomla/main/images/logo_wordmark.png">
+</picture>
+
 # Joomla for Home Assistant
 
 A Joomla site in Home Assistant, both ways:
@@ -16,6 +21,7 @@ stays on the LAN: Home Assistant calls the site's address, and the site calls Ho
 | `custom_components/joomla/` | the Home Assistant integration |
 | `joomla/plg_system_homeassistant/` | the Joomla plugin (System - Home Assistant) |
 | `tools/build_plugin.py` | builds the plugin's installable zip into `dist/` |
+| `tools/gen_logo.py` | draws the logo: the integration's icon (`brand/`) and the README banner (`images/`) |
 | `tests/` | the integration's tests; `tests/e2e/` runs both sides against a real Joomla in GitHub Actions |
 
 ## 1. Joomla: a user and a token for Home Assistant
