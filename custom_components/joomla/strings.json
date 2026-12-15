@@ -10,9 +10,9 @@
           "verify_ssl": "Verify the certificate"
         },
         "data_description": {
-          "url": "The site's home page address, for example http://192.168.1.10 or https://www.example.com",
+          "url": "The address of the site's home page, as a browser opens it (starting with http or https).",
           "api_token": "The token from the Home Assistant user's Joomla API Token tab.",
-          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https:// with a self-signed certificate."
+          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https with a self-signed certificate."
         }
       },
       "reauth_confirm": {
@@ -33,13 +33,13 @@
           "verify_ssl": "Verify the certificate"
         },
         "data_description": {
-          "url": "The site's home page address, for example http://192.168.1.10 or https://www.example.com",
-          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https:// with a self-signed certificate."
+          "url": "The address of the site's home page, as a browser opens it (starting with http or https).",
+          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https with a self-signed certificate."
         }
       }
     },
     "error": {
-      "invalid_url": "Enter an http:// or https:// address.",
+      "invalid_url": "Enter an address starting with http or https.",
       "invalid_auth": "The API token was refused. Check that the two token plugins are enabled and that the token is enabled on the user.",
       "ssl_error": "The site's certificate was refused. Turn off Verify the certificate for a self-signed certificate.",
       "cannot_connect": "Cannot reach Joomla's API at this address. Check the address, and that the site answers on /api/index.php/v1.",
