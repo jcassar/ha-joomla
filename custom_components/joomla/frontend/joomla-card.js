@@ -271,6 +271,18 @@ class JoomlaCard extends HTMLElement {
       if (!a) continue;
       el.append(cleanHtml(el.dataset.part === "all" ? `${a.intro}${a.full}` : a.intro, s.url));
     }
+    // A picture the browser cannot load (the site not reachable from it, or http on an https page): the logo
+    // becomes the site's name, an article's picture goes away, never a broken image.
+    const logo = root.querySelector(".logo");
+    if (logo) logo.addEventListener("error", () => {
+      const name = document.createElement("span");
+      name.className = "brand-name";
+      name.textContent = s.title;
+      logo.replaceWith(name);
+    }, { once: true });
+    for (const img of root.querySelectorAll(".intro-image img, .full-image img, .text img")) {
+      img.addEventListener("error", () => (img.closest("figure") || img).remove(), { once: true });
+    }
     if (focus) {
       const el = root.querySelector(`[name="${focus}"]`);
       el?.focus();
