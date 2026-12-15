@@ -222,7 +222,8 @@ class JoomlaCard extends HTMLElement {
   }
 
   /** The blog's list: what the menu item shows (Featured Articles: the featured ones, of its categories when it
-   *  names some), a category its own; without a menu, Home shows the featured articles (all when none is). */
+   *  names some; with none featured, its namesake category's), a category its own; without a menu, Home shows the
+   *  featured articles (all when none is). */
   _list() {
     let list = this._articles;
     const q = this._ui.q.trim().toLowerCase();
@@ -234,11 +235,17 @@ class JoomlaCard extends HTMLElement {
     const item = this._menuItem;
     if (item?.kind === "category") return list.filter((a) => a.catid === item.target);
     if (item?.kind === "all") return list;
-    if (item?.kind === "featured" && item.categories?.length) {
-      return list.filter((a) => a.featured && item.categories.includes(a.catid));
+    if (item?.kind === "featured") {
+      const featured = list.filter((a) => a.featured && (!item.categories?.length || item.categories.includes(a.catid)));
+      if (featured.length) return featured;
+      // Nothing featured for it: the category of the same name (a "Home" item, a "Home" category), else nothing,
+      // never every article.
+      const name = item.title.trim().toLowerCase();
+      const same = (this._site.categories || []).find((c) => c.title.trim().toLowerCase() === name);
+      return same ? list.filter((a) => a.catid === same.id) : [];
     }
     const featured = list.filter((a) => a.featured);
-    return featured.length || item?.kind === "featured" && !item.home ? featured : list;
+    return featured.length ? featured : list;
   }
 
   _date(iso) {

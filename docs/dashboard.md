@@ -6,7 +6,8 @@ Home Assistant, with its own look. Like Joomla's Cassiopeia template, it has:
 
 - **The site's header:** its logo, its tagline and its colours, read from the site's home page.
 - **The site's menu:** its main menu's items (the menu holding the home page), in its order: Featured Articles
-  (of the categories the item names), a category blog or list, an article; other items open on the site. When the
+  (of the categories the item names; with none featured, the category of the same name, never every article), a
+  category blog or list, an article; other items open on the site. When the
   token may not read the menus, Home and one entry per category instead. Plus a search box.
 - **The articles as a blog:** Home shows the featured articles (all of them when none is featured), a category its
   own. Each article shows its intro picture, its details (author, category, date, hits), its intro text and **Read
