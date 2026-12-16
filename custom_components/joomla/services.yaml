@@ -147,3 +147,78 @@ get_articles:
           min: 1
           max: 500
           mode: box
+
+update_article:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: joomla
+    article_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100000000
+          mode: box
+    title:
+      example: "Power is back"
+      selector:
+        text:
+    text:
+      example: "<p>The power came back at 14:05.</p>"
+      selector:
+        text:
+          multiline: true
+    category_id:
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
+    state:
+      selector:
+        select:
+          translation_key: article_state
+          options:
+            - published
+            - unpublished
+            - archived
+            - trashed
+    featured:
+      selector:
+        boolean:
+    access:
+      example: registered
+      selector:
+        select:
+          options:
+            - public
+            - registered
+            - special
+            - guest
+            - super_users
+          custom_value: true
+          translation_key: access
+    alias:
+      selector:
+        text:
+    note:
+      selector:
+        text:
+    image:
+      example: "images/recipes/couscous.jpg"
+      selector:
+        text:
+    image_alt:
+      selector:
+        text:
+    copy_image:
+      default: true
+      selector:
+        boolean:
+    image_folder:
+      default: articles
+      example: recipes
+      selector:
+        text:

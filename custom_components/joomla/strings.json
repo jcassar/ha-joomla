@@ -218,6 +218,26 @@
         "article_id": { "name": "Article ID", "description": "The article's ID, as Joomla's article list shows it." }
       }
     },
+    "update_article": {
+      "name": "Update article",
+      "description": "Changes an article on the Joomla site: only the fields given, the others stay as they are. For a recipe changed in Tandoor Recipes, for example.",
+      "fields": {
+        "config_entry_id": { "name": "Site", "description": "The Joomla site. Needed only when more than one is set up." },
+        "article_id": { "name": "Article ID", "description": "The article to change, as Joomla's article list shows it." },
+        "title": { "name": "Title", "description": "The article's new title." },
+        "text": { "name": "Text", "description": "The article's new text, as HTML (all of it: intro and full text)." },
+        "category_id": { "name": "Category ID", "description": "The ID of the article's category (2 is Uncategorised on a new site)." },
+        "state": { "name": "State", "description": "Its new state. Left out: it stays as it is." },
+        "featured": { "name": "Featured", "description": "Shows it on the home page's featured list." },
+        "access": { "name": "Access", "description": "Who may read it: public, registered, special, guest or super_users, or the ID of a viewing access level of your own. Left out: the site's default (public on a new site)." },
+        "alias": { "name": "Alias", "description": "The article's address name. Made from the title when left empty." },
+        "note": { "name": "Note", "description": "A note shown only in the administrator's article list." },
+        "image": { "name": "Picture", "description": "The article's intro picture, shown in blog and category lists: a site path such as images/recipes/x.jpg, or a full URL." },
+        "image_alt": { "name": "Picture description", "description": "The picture's alternative text (the title when left out)." },
+        "copy_image": { "name": "Copy the picture to the site", "description": "A picture given by full URL is downloaded by Home Assistant and put in the site's images folder, and the article (its text included) uses that copy: visitors need not reach where it came from. Needs the Web Services - Media plugin and the user's permission in Media. The same picture as the article's own keeps its file." },
+        "image_folder": { "name": "Picture folder", "description": "The folder under images/ for the copy (articles by default)." }
+      }
+    },
     "get_articles": {
       "name": "Get articles",
       "description": "Lists articles, newest first: their title, alias, note, state, access, category and dates (no text). Use it to know which articles a category has, recipes sent from Tandoor Recipes for example.",

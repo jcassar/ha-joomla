@@ -292,6 +292,58 @@ async def test_create_article_image(
     assert "images" not in posted[4]
 
 
+async def test_update_article(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """update_article sends only the fields given; the same picture keeps its file, a new one gets its own."""
+    pic = "http://tandoor.test/media/recipes/14.jpg"
+    jpeg = b"\xff\xd8" + bytes(range(256)) * 600
+    aioclient_mock.get(pic, content=jpeg, headers={"Content-Type": "image/jpeg"})
+    aioclient_mock.get("http://joomla.test/images/recipes/jam.jpg", content=jpeg, headers={"Content-Type": "image/jpeg"})
+    joomla.articles[2].update(
+        images='{"image_intro": "images/recipes/jam.jpg#joomlaImage://local-images/recipes/jam.jpg?width=1&height=1"}'
+    )
+    result = await hass.services.async_call(
+        DOMAIN, "update_article",
+        {"article_id": 3, "title": "Apricot Jam", "text": f'<p><img src="{pic}"></p>', "image": pic,
+         "image_folder": "recipes", "note": "Tandoor recipe 6 · 2026-12-17", "access": "registered"},
+        blocking=True, return_response=True,
+    )
+    assert result == {"article_id": 3, "alias": "draft", "image": "images/recipes/jam.jpg"}
+    patched = [data for method, url, data in joomla.requests if method == "PATCH"]
+    assert patched[-1]["articletext"] == '<p><img src="images/recipes/jam.jpg"></p>'
+    assert patched[-1]["images"]["image_intro"] == "images/recipes/jam.jpg"
+    assert patched[-1]["images"]["image_intro_alt"] == "Apricot Jam"
+    assert patched[-1]["note"] == "Tandoor recipe 6 · 2026-12-17" and patched[-1]["access"] == 2
+    assert "state" not in patched[-1] and "catid" not in patched[-1]
+    assert not any(k.startswith("local-images:/recipes/") for k in joomla.media)
+
+    # A new picture: a file of its own, named after the title.
+    aioclient_mock.get("http://tandoor.test/media/new.jpg", content=b"\xff\xd8new", headers={"Content-Type": "image/jpeg"})
+    result = await hass.services.async_call(
+        DOMAIN, "update_article",
+        {"article_id": 3, "image": "http://tandoor.test/media/new.jpg", "image_folder": "recipes",
+         "state": "published", "featured": True, "category_id": 8, "alias": "apricot-jam"},
+        blocking=True, return_response=True,
+    )
+    assert result["image"] == "images/recipes/apricot-jam.jpg"
+    patched = [data for method, url, data in joomla.requests if method == "PATCH"]
+    assert patched[-1]["state"] == 1 and patched[-1]["featured"] == 1 and patched[-1]["catid"] == 8
+    assert "articletext" not in patched[-1]
+
+    # Nothing to change: no PATCH; a site path is used as given; an unknown article is named.
+    count = len(patched)
+    await hass.services.async_call(DOMAIN, "update_article", {"article_id": 3}, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "update_article", {"article_id": 3, "image": "images/x.png"}, blocking=True
+    )
+    patched = [data for method, url, data in joomla.requests if method == "PATCH"]
+    assert len(patched) == count + 1 and patched[-1]["images"]["image_intro"] == "images/x.png"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "update_article", {"article_id": 999, "title": "x"}, blocking=True)
+    assert err.value.translation_key == "article_not_found"
+
+
 async def test_create_article_image_failed(
     hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, aioclient_mock: AiohttpClientMocker
 ) -> None:

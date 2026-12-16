@@ -7,6 +7,7 @@
 | `joomla.set_article_state` | Sets an article (`article_id`) to `published`, `unpublished`, `archived` or `trashed`. |
 | `joomla.get_article` | Reads an article (`article_id`) and returns it: `title`, `alias`, `text` (the intro and full text, HTML), `state`, `featured`, `category_id`, `category`, `language`, `created`, `publish_up`, `modified`, `image` (`image_intro`, `image_full`, as full URLs) and `link`. Changes nothing. |
 | `joomla.get_articles` | Lists articles, newest first (`category_id`, `state`, `search`, `limit` up to 500; published and unpublished when no `state`), and returns `articles`: each one's `article_id`, `title`, `alias`, `note`, `state`, `featured`, `access`, `category_id`, `language`, `created`, `modified`, `publish_up` and `link`. No text: `get_article` reads one whole. Changes nothing. |
+| `joomla.update_article` | Changes an article (`article_id`): only the fields given (`title`, `text`, `category_id`, `state`, `featured`, `access`, `alias`, `note`, `image`, `image_alt`), the others stay. A picture by full URL is copied to the site as with `create_article`; the same picture as the article's own keeps its file, a new one gets a file of its own. Returns `article_id`, `alias` and `image`. |
 | **Site offline** switch | `switch.turn_on` takes the site offline (Joomla's maintenance mode), `switch.turn_off` brings it back. Needs a Super User's token. |
 
 The actions take `config_entry_id` when more than one site is set up. Joomla checks the token's user's

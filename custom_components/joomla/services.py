@@ -1,4 +1,4 @@
-"""The integration's actions: create an article, publish, unpublish, archive or trash one, read one, and list them.
+"""The integration's actions: create or change an article, publish, unpublish, archive or trash one, read one, and list them.
 
 The token's user needs Joomla's create or edit-state permission in the article's category; Joomla checks it.
 
@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any, NoReturn
 
@@ -36,6 +37,7 @@ SERVICE_CREATE_ARTICLE = "create_article"
 SERVICE_SET_ARTICLE_STATE = "set_article_state"
 SERVICE_GET_ARTICLE = "get_article"
 SERVICE_GET_ARTICLES = "get_articles"
+SERVICE_UPDATE_ARTICLE = "update_article"
 
 ATTR_TITLE = "title"
 ATTR_TEXT = "text"
@@ -95,6 +97,27 @@ STATE_SCHEMA = vol.Schema(
 
 GET_SCHEMA = vol.Schema({**ENTRY, vol.Required(ATTR_ARTICLE_ID): vol.All(vol.Coerce(int), vol.Range(min=1))})
 
+UPDATE_SCHEMA = vol.Schema(
+    {
+        **ENTRY,
+        vol.Required(ATTR_ARTICLE_ID): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Optional(ATTR_TITLE): vol.All(cv.string, vol.Length(min=1, max=255)),
+        vol.Optional(ATTR_TEXT): cv.string,
+        vol.Optional(ATTR_CATEGORY_ID): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Optional(ATTR_STATE): vol.In(list(ARTICLE_STATES)),
+        vol.Optional(ATTR_FEATURED): cv.boolean,
+        vol.Optional(ATTR_ALIAS): vol.All(cv.string, vol.Length(min=1, max=400)),
+        vol.Optional(ATTR_NOTE): vol.All(cv.string, vol.Length(max=255)),
+        vol.Optional(ATTR_ACCESS): vol.Any(vol.In(list(ACCESS_LEVELS)), vol.All(vol.Coerce(int), vol.Range(min=1))),
+        vol.Optional(ATTR_IMAGE): cv.string,
+        vol.Optional(ATTR_IMAGE_ALT): vol.All(cv.string, vol.Length(max=255)),
+        vol.Optional(ATTR_COPY_IMAGE, default=True): cv.boolean,
+        vol.Optional(ATTR_IMAGE_FOLDER, default="articles"): vol.All(
+            cv.string, vol.Match(r"^[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-]+)*$")
+        ),
+    }
+)
+
 GET_LIST_SCHEMA = vol.Schema(
     {
         **ENTRY,
@@ -126,6 +149,20 @@ def _entry(hass: HomeAssistant, call: ServiceCall) -> JoomlaConfigEntry:
     if len(loaded) == 1:
         return loaded[0]
     raise ServiceValidationError(translation_domain=DOMAIN, translation_key="entry_required")
+
+
+def _images(image: str, alt: str) -> dict[str, str]:
+    """The intro image (the one blog and category lists show): a site path (images/x.jpg) or a full URL."""
+    return {
+        "image_intro": image,
+        "image_intro_alt": alt,
+        "float_intro": "",
+        "image_intro_caption": "",
+        "image_fulltext": "",
+        "image_fulltext_alt": "",
+        "float_fulltext": "",
+        "image_fulltext_caption": "",
+    }
 
 
 def _raise(err: JoomlaError) -> NoReturn:
@@ -170,17 +207,7 @@ async def _create_article(call: ServiceCall) -> ServiceResponse:
             copy = await _copy_image(call, coordinator.client, image)
             fields["articletext"] = text.replace(image, copy)
             image = copy
-        # The intro image: the one blog and category lists show. A site path (images/x.jpg) or a full URL.
-        fields["images"] = {
-            "image_intro": image,
-            "image_intro_alt": call.data.get(ATTR_IMAGE_ALT) or call.data[ATTR_TITLE],
-            "float_intro": "",
-            "image_intro_caption": "",
-            "image_fulltext": "",
-            "image_fulltext_alt": "",
-            "float_fulltext": "",
-            "image_fulltext_caption": "",
-        }
+        fields["images"] = _images(image, call.data.get(ATTR_IMAGE_ALT) or call.data[ATTR_TITLE])
     try:
         article = await coordinator.client.async_create_article(fields)
     except JoomlaError as err:
@@ -194,8 +221,18 @@ async def _create_article(call: ServiceCall) -> ServiceResponse:
     }
 
 
-async def _copy_image(call: ServiceCall, client: Any, url: str) -> str:
+async def _copy_image(call: ServiceCall, client: Any, url: str, title: str | None = None) -> str:
     """Downloads the picture (from Home Assistant) and puts it in the site's images/<image_folder>."""
+    content, kind = await _download(call, url)
+    base = slugify(call.data.get(ATTR_ALIAS) or title or call.data[ATTR_TITLE]).replace("_", "-") or "picture"
+    try:
+        return await client.async_upload_image(call.data[ATTR_IMAGE_FOLDER], f"{base}.{IMAGE_TYPES[kind]}", content)
+    except JoomlaError as err:
+        _raise(err)
+
+
+async def _download(call: ServiceCall, url: str) -> tuple[bytes, str]:
+    """A picture's bytes and type, up to 10 MB."""
     try:
         async with async_get_clientsession(call.hass).get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
             kind = resp.content_type
@@ -221,11 +258,90 @@ async def _copy_image(call: ServiceCall, client: Any, url: str) -> str:
             translation_key="image_failed",
             translation_placeholders={"error": "larger than 10 MB"},
         )
-    base = slugify(call.data.get(ATTR_ALIAS) or call.data[ATTR_TITLE]).replace("_", "-") or "picture"
+    return content, kind
+
+
+def _intro_path(images: Any) -> str:
+    """An article's intro image as stored ("images/x.jpg"), without Joomla's #joomlaImage suffix; "" for none."""
+    if isinstance(images, str):
+        try:
+            images = json.loads(images)
+        except ValueError:
+            return ""
+    if not isinstance(images, dict):
+        return ""
+    return str(images.get("image_intro") or "").split("#", 1)[0].strip()
+
+
+async def _same_file(call: ServiceCall, url: str, content: bytes) -> bool:
+    """Whether the site's file at url holds exactly these bytes (False when it cannot be read)."""
     try:
-        return await client.async_upload_image(call.data[ATTR_IMAGE_FOLDER], f"{base}.{IMAGE_TYPES[kind]}", content)
+        async with async_get_clientsession(call.hass).get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+            if resp.status != 200:
+                return False
+            body = b""
+            async for chunk in resp.content.iter_chunked(65536):
+                body += chunk
+                if len(body) > len(content):
+                    return False
+            return body == content
+    except (aiohttp.ClientError, TimeoutError):
+        return False
+
+
+async def _update_article(call: ServiceCall) -> ServiceResponse:
+    """Changes an article: only the fields given. A picture copied again that is the same as the article's own
+    keeps its file; a new one gets a file of its own (the old file stays in the site's media)."""
+    entry = _entry(call.hass, call)
+    coordinator = entry.runtime_data
+    client = coordinator.client
+    article_id = call.data[ATTR_ARTICLE_ID]
+    try:
+        current = await client.async_get_article(article_id)
     except JoomlaError as err:
         _raise(err)
+    title = call.data.get(ATTR_TITLE) or str(current.get("title") or "")
+    fields: dict[str, Any] = {}
+    for attr, key in ((ATTR_TITLE, "title"), (ATTR_CATEGORY_ID, "catid"), (ATTR_ALIAS, "alias"), (ATTR_NOTE, "note")):
+        if attr in call.data:
+            fields[key] = call.data[attr]
+    if ATTR_STATE in call.data:
+        fields["state"] = ARTICLE_STATES[call.data[ATTR_STATE]]
+    if ATTR_FEATURED in call.data:
+        fields["featured"] = 1 if call.data[ATTR_FEATURED] else 0
+    if (access := call.data.get(ATTR_ACCESS)) is not None:
+        fields["access"] = ACCESS_LEVELS.get(access, access) if isinstance(access, str) else access
+    text = call.data.get(ATTR_TEXT)
+    image = (call.data.get(ATTR_IMAGE) or "").strip()
+    if image:
+        if call.data[ATTR_COPY_IMAGE] and re.match(r"https?://", image, re.I):
+            content, kind = await _download(call, image)
+            old_path = _intro_path(current.get("images"))
+            if old_path.startswith("images/") and old_path.endswith(f".{IMAGE_TYPES[kind]}") and await _same_file(
+                call, f"{client.url}/{old_path}", content
+            ):
+                copy = old_path
+            else:
+                base = slugify(call.data.get(ATTR_ALIAS) or title).replace("_", "-") or "picture"
+                try:
+                    copy = await client.async_upload_image(
+                        call.data[ATTR_IMAGE_FOLDER], f"{base}.{IMAGE_TYPES[kind]}", content
+                    )
+                except JoomlaError as err:
+                    _raise(err)
+            if text is not None:
+                text = text.replace(image, copy)
+            image = copy
+        fields["images"] = _images(image, call.data.get(ATTR_IMAGE_ALT) or title)
+    if text is not None:
+        fields["articletext"] = text
+    try:
+        if fields:
+            await client.async_update_article(article_id, fields)
+    except JoomlaError as err:
+        _raise(err)
+    await coordinator.async_request_refresh()
+    return {"article_id": article_id, "alias": fields.get("alias", current.get("alias")), "image": image or None}
 
 
 async def _set_article_state(call: ServiceCall) -> None:
@@ -340,6 +456,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SET_ARTICLE_STATE, _set_article_state, schema=STATE_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_GET_ARTICLE, _get_article, schema=GET_SCHEMA, supports_response=SupportsResponse.ONLY
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_UPDATE_ARTICLE,
+        _update_article,
+        schema=UPDATE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, SERVICE_GET_ARTICLES, _get_articles, schema=GET_LIST_SCHEMA, supports_response=SupportsResponse.ONLY
