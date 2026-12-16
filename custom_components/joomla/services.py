@@ -28,7 +28,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
 from .api import JoomlaConnectionError, JoomlaError, JoomlaForbiddenError, JoomlaNotFoundError, JoomlaRequestError
-from .const import ARTICLE_STATES, DOMAIN
+from .const import ACCESS_LEVELS, ARTICLE_STATES, DOMAIN
 from .coordinator import JoomlaConfigEntry
 from .site import _image, _int
 
@@ -44,6 +44,7 @@ ATTR_FEATURED = "featured"
 ATTR_LANGUAGE = "language"
 ATTR_ALIAS = "alias"
 ATTR_NOTE = "note"
+ATTR_ACCESS = "access"
 ATTR_ARTICLE_ID = "article_id"
 ATTR_IMAGE = "image"
 ATTR_IMAGE_ALT = "image_alt"
@@ -69,6 +70,8 @@ CREATE_SCHEMA = vol.Schema(
         vol.Optional(ATTR_LANGUAGE, default="*"): vol.All(cv.string, vol.Length(min=1, max=7)),
         vol.Optional(ATTR_ALIAS): vol.All(cv.string, vol.Length(max=400)),
         vol.Optional(ATTR_NOTE): vol.All(cv.string, vol.Length(max=255)),
+        # A level's name, or its ID for a level of the site's own.
+        vol.Optional(ATTR_ACCESS): vol.Any(vol.In(list(ACCESS_LEVELS)), vol.All(vol.Coerce(int), vol.Range(min=1))),
         vol.Optional(ATTR_IMAGE): cv.string,
         vol.Optional(ATTR_IMAGE_ALT): vol.All(cv.string, vol.Length(max=255)),
         vol.Optional(ATTR_COPY_IMAGE, default=True): cv.boolean,
@@ -143,6 +146,8 @@ async def _create_article(call: ServiceCall) -> ServiceResponse:
     }
     if call.data.get(ATTR_NOTE):
         fields["note"] = call.data[ATTR_NOTE]
+    if (access := call.data.get(ATTR_ACCESS)) is not None:
+        fields["access"] = ACCESS_LEVELS.get(access, access) if isinstance(access, str) else access
     text = call.data[ATTR_TEXT]
     if image := (call.data.get(ATTR_IMAGE) or "").strip():
         if call.data[ATTR_COPY_IMAGE] and re.match(r"https?://", image, re.I):

@@ -32,6 +32,9 @@ SECTIONS = (SECTION_ARTICLES, SECTION_USERS, SECTION_CONFIG, SECTION_EXTENSIONS)
 # Joomla's article states.
 ARTICLE_STATES = {"published": 1, "unpublished": 0, "archived": 2, "trashed": -2}
 
+# Joomla's viewing access levels as a new site has them (System → Viewing Access Levels).
+ACCESS_LEVELS = {"public": 1, "registered": 2, "special": 3, "guest": 5, "super_users": 6}
+
 # What the Joomla plugin (plg_system_homeassistant) sends to the webhook, grouped by the event entity that shows
 # it. Any other event type still reaches the event bus as EVENT_JOOMLA.
 EVENT_GROUPS: dict[str, list[str]] = {

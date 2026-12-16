@@ -3,7 +3,7 @@
 
 | Action | What Joomla does |
 |---|---|
-| `joomla.create_article` | Writes an article: `title`, `text` (HTML), and optionally `category_id` (2, Uncategorised, by default), `state`, `featured`, `language`, `alias`, `note`, and `image` (the intro picture blog and category lists show: a site path such as `images/x.jpg` or a full URL) with `image_alt`. A picture given by full URL is copied to the site (`copy_image`, on by default) under `images/<image_folder>` (`articles` by default), named after the alias or title, and the article, its text included, uses that copy, so visitors need not reach where it came from; this needs the **Web Services - Media** plugin enabled and the token's user allowed in Media. Returns `article_id`, `alias` and `image` (the picture's site path). |
+| `joomla.create_article` | Writes an article: `title`, `text` (HTML), and optionally `category_id` (2, Uncategorised, by default), `state`, `featured`, `language`, `access` (`public`, `registered`, `special`, `guest`, `super_users`, or a viewing access level's ID), `alias`, `note`, and `image` (the intro picture blog and category lists show: a site path such as `images/x.jpg` or a full URL) with `image_alt`. A picture given by full URL is copied to the site (`copy_image`, on by default) under `images/<image_folder>` (`articles` by default), named after the alias or title, and the article, its text included, uses that copy, so visitors need not reach where it came from; this needs the **Web Services - Media** plugin enabled and the token's user allowed in Media. Returns `article_id`, `alias` and `image` (the picture's site path). |
 | `joomla.set_article_state` | Sets an article (`article_id`) to `published`, `unpublished`, `archived` or `trashed`. |
 | `joomla.get_article` | Reads an article (`article_id`) and returns it: `title`, `alias`, `text` (the intro and full text, HTML), `state`, `featured`, `category_id`, `category`, `language`, `created`, `publish_up`, `modified`, `image` (`image_intro`, `image_full`, as full URLs) and `link`. Changes nothing. |
 | **Site offline** switch | `switch.turn_on` takes the site offline (Joomla's maintenance mode), `switch.turn_off` brings it back. Needs a Super User's token. |
@@ -46,6 +46,7 @@ actions:
       state: unpublished
       image: "{{ found.image_url or '' }}"
       image_folder: recipes
+      access: registered
       alias: "{{ found.name | slugify | replace('_', '-') }}"
 ```
 

@@ -43,6 +43,18 @@ create_article:
       example: "en-GB"
       selector:
         text:
+    access:
+      example: registered
+      selector:
+        select:
+          options:
+            - public
+            - registered
+            - special
+            - guest
+            - super_users
+          custom_value: true
+          translation_key: access
     alias:
       selector:
         text:

@@ -562,3 +562,18 @@ async def test_upload_image_names(hass: HomeAssistant, joomla: FakeJoomla) -> No
     joomla.media["local-images:/f/a.png"] = "x"
     with pytest.raises(JoomlaRequestError):
         await client.async_upload_image("f", "a.png", b"1")
+
+
+async def test_create_article_access(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """Access by name or by a level's ID; left out, the site's default."""
+    for access in ("registered", 7, "4"):
+        await hass.services.async_call(
+            DOMAIN, "create_article", {"title": f"A{access}", "text": "x", "access": access}, blocking=True
+        )
+    await hass.services.async_call(DOMAIN, "create_article", {"title": "B", "text": "x"}, blocking=True)
+    posted = [data for method, url, data in joomla.requests if method == "POST" and url.endswith("content/articles")]
+    assert [p.get("access") for p in posted] == [2, 7, 4, None]
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN, "create_article", {"title": "C", "text": "x", "access": "everyone"}, blocking=True
+        )
