@@ -178,7 +178,8 @@ class JoomlaClient:
             raise JoomlaForbiddenError(message or "not allowed")
         if status == 404:
             raise JoomlaNotFoundError(message or "not found")
-        if status == 409:
+        if status == 409 or (status == 400 and "exists" in message.lower()):
+            # Joomla's Media answers 400 "File exists and overwriting not requested" for a file or folder there.
             raise JoomlaConflictError(message or "already there")
         if status in (400, 422) and message:
             raise JoomlaRequestError(message)

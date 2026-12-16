@@ -242,7 +242,8 @@ class FakeJoomla:
             return self._list(method, url, self._articles(url), "articles")
         if path == "media/files" and method == "POST":
             if data["path"] in self.media:
-                return _error(HTTPStatus.CONFLICT, "File already exists")
+                # As Joomla 5 answers it.
+                return _error(HTTPStatus.BAD_REQUEST, f"File exists and overwriting not requested: {data['path']}")
             self.media[data["path"]] = data.get("content")
             return AiohttpClientMockResponse(method, url, json={"data": {"type": "media", "attributes": {}}})
         if path == "content/articles" and method == "POST":
