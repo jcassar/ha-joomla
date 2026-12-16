@@ -261,6 +261,46 @@ async def test_create_article_bad_request(hass: HomeAssistant, setup_integration
     assert "Title" in err.value.translation_placeholders["error"]
 
 
+async def test_get_article(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """get_article returns the article whole: its HTML, pictures as full URLs, category and link."""
+    joomla.articles[1].update(
+        introtext="<p>Sunday pancakes.</p>",
+        fulltext="<h3>Ingredients</h3><ul><li>2 cups flour</li></ul>",
+        images='{"image_intro": "images/pancakes.jpg#joomlaImage://local-images/pancakes.jpg", "image_fulltext": ""}',
+        created="2026-12-14 17:00:00",
+        language="*",
+    )
+    joomla.articles[1]["catid"] = 8
+    article = await hass.services.async_call(
+        DOMAIN, "get_article", {"article_id": 2}, blocking=True, return_response=True
+    )
+    assert article["article_id"] == 2
+    assert article["title"] == "Generator test on Saturday"
+    assert article["text"] == "<p>Sunday pancakes.</p>\n<h3>Ingredients</h3><ul><li>2 cups flour</li></ul>"
+    assert article["state"] == "published"
+    assert article["featured"] is False
+    assert article["category_id"] == 8 and article["category"] == "News"
+    assert article["image"] == article["image_intro"] == "http://joomla.test/images/pancakes.jpg"
+    assert article["image_full"] is None
+    assert article["link"] == "http://joomla.test/index.php?option=com_content&view=article&id=2&catid=8"
+
+    # Joomla's combined "text" when the parts are absent; an unknown category is left out.
+    joomla.articles[2].update(text="<p>Only text</p>", catid=77)
+    article = await hass.services.async_call(
+        DOMAIN, "get_article", {"article_id": 3}, blocking=True, return_response=True
+    )
+    assert article["text"] == "<p>Only text</p>"
+    assert article["state"] == "unpublished"
+    assert article["category_id"] == 77 and article["category"] is None
+    assert article["image"] is None
+
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "get_article", {"article_id": 999}, blocking=True, return_response=True
+        )
+    assert err.value.translation_key == "article_not_found"
+
+
 async def test_set_article_state(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
     """set_article_state patches the article's state; an unknown article is named."""
     await hass.services.async_call(

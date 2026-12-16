@@ -32,6 +32,7 @@
   },
   "services": {
     "create_article": { "service": "mdi:file-document-plus" },
-    "set_article_state": { "service": "mdi:file-document-refresh" }
+    "set_article_state": { "service": "mdi:file-document-refresh" },
+    "get_article": { "service": "mdi:file-document-arrow-right" }
   }
 }

@@ -200,6 +200,14 @@
         "article_id": { "name": "Article ID", "description": "The article's ID, as Joomla's article list shows it." },
         "state": { "name": "State", "description": "The article's new state." }
       }
+    },
+    "get_article": {
+      "name": "Get article",
+      "description": "Reads an article: its title, HTML text, pictures, category and link. Use it to send an article on, to Tandoor Recipes for example.",
+      "fields": {
+        "config_entry_id": { "name": "Site", "description": "The Joomla site. Needed only when more than one is set up." },
+        "article_id": { "name": "Article ID", "description": "The article's ID, as Joomla's article list shows it." }
+      }
     }
   }
 }

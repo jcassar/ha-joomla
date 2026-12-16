@@ -253,16 +253,18 @@ class FakeJoomla:
         if (m := re.fullmatch(r"content/articles/(\d+)", path)) and method == "GET":
             for article in self.articles:
                 if article["id"] == int(m.group(1)):
-                    return AiohttpClientMockResponse(
-                        method, url, json={"data": {"type": "articles", "id": m.group(1),
-                                                    "attributes": {k: v for k, v in article.items() if k != "id"}}}
-                    )
+                    return AiohttpClientMockResponse(method, url, json={"data": _resource("articles", article)})
             return _error(HTTPStatus.NOT_FOUND, "Resource not found")
         if (m := re.fullmatch(r"content/articles/(\d+)", path)) and method == "PATCH":
             for article in self.articles:
                 if article["id"] == int(m.group(1)):
                     article.update(data)
                     return AiohttpClientMockResponse(method, url, json={"data": {"id": m.group(1)}})
+            return _error(HTTPStatus.NOT_FOUND, "Resource not found")
+        if (m := re.fullmatch(r"content/categories/(\d+)", path)) and method == "GET":
+            for category in self.categories:
+                if category["id"] == int(m.group(1)):
+                    return AiohttpClientMockResponse(method, url, json={"data": _resource("categories", category)})
             return _error(HTTPStatus.NOT_FOUND, "Resource not found")
         if path == "content/categories" and method == "GET":
             return self._list(method, url, self.categories, "categories")

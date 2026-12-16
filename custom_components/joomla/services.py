@@ -1,4 +1,4 @@
-"""The integration's actions: create an article, and publish, unpublish, archive or trash one.
+"""The integration's actions: create an article, publish, unpublish, archive or trash one, and read one.
 
 The token's user needs Joomla's create or edit-state permission in the article's category; Joomla checks it.
 
@@ -26,9 +26,11 @@ from homeassistant.helpers import config_validation as cv
 from .api import JoomlaError, JoomlaForbiddenError, JoomlaNotFoundError, JoomlaRequestError
 from .const import ARTICLE_STATES, DOMAIN
 from .coordinator import JoomlaConfigEntry
+from .site import _image, _int
 
 SERVICE_CREATE_ARTICLE = "create_article"
 SERVICE_SET_ARTICLE_STATE = "set_article_state"
+SERVICE_GET_ARTICLE = "get_article"
 
 ATTR_TITLE = "title"
 ATTR_TEXT = "text"
@@ -66,6 +68,11 @@ STATE_SCHEMA = vol.Schema(
         vol.Required(ATTR_STATE): vol.In(list(ARTICLE_STATES)),
     }
 )
+
+
+GET_SCHEMA = vol.Schema({**ENTRY, vol.Required(ATTR_ARTICLE_ID): vol.All(vol.Coerce(int), vol.Range(min=1))})
+
+STATE_NAMES = {value: name for name, value in ARTICLE_STATES.items()}
 
 
 def _entry(hass: HomeAssistant, call: ServiceCall) -> JoomlaConfigEntry:
@@ -143,6 +150,48 @@ async def _set_article_state(call: ServiceCall) -> None:
     await coordinator.async_request_refresh()
 
 
+async def _get_article(call: ServiceCall) -> ServiceResponse:
+    """One article, whole: its title, HTML (intro and full text), pictures, category and link. For an automation
+    that sends it on, to Tandoor Recipes for example."""
+    entry = _entry(call.hass, call)
+    client = entry.runtime_data.client
+    try:
+        a = await client.async_get_article(call.data[ATTR_ARTICLE_ID])
+    except JoomlaError as err:
+        _raise(err)
+    base = client.url
+    article_id = _int(a.get("id"))
+    catid = _int(a.get("catid")) or _int((a.get("_rel") or {}).get("category"))
+    category = None
+    if catid:
+        try:
+            category = (await client.async_get(f"content/categories/{catid}")).get("title")
+        except JoomlaError:
+            category = None  # the token may not read categories: the ID is enough
+    intro, full = str(a.get("introtext") or ""), str(a.get("fulltext") or "")
+    text = f"{intro}\n{full}".strip() if intro or full else str(a.get("text") or "")
+    image_intro, image_full = _image(a.get("images"), "intro", base), _image(a.get("images"), "fulltext", base)
+    return {
+        "article_id": article_id,
+        "title": str(a.get("title") or ""),
+        "alias": str(a.get("alias") or ""),
+        "text": text,
+        "state": STATE_NAMES.get(_int(a.get("state")), a.get("state")),
+        "featured": bool(_int(a.get("featured"))),
+        "category_id": catid,
+        "category": category,
+        "language": a.get("language") or "*",
+        "created": a.get("created"),
+        "publish_up": a.get("publish_up"),
+        "modified": a.get("modified"),
+        "image": (image_full or image_intro or {}).get("src"),
+        "image_intro": image_intro["src"] if image_intro else None,
+        "image_full": image_full["src"] if image_full else None,
+        "link": f"{base}/index.php?option=com_content&view=article&id={article_id}"
+        + (f"&catid={catid}" if catid else ""),
+    }
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Registers the actions (once, for every site)."""
@@ -154,3 +203,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_SET_ARTICLE_STATE, _set_article_state, schema=STATE_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_GET_ARTICLE, _get_article, schema=GET_SCHEMA, supports_response=SupportsResponse.ONLY
+    )
