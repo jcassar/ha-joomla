@@ -245,6 +245,27 @@ async def test_create_article_options(hass: HomeAssistant, setup_integration: Mo
     assert posted[0]["note"] == "from HA"
 
 
+async def test_create_article_image(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """A picture becomes the article's intro image, its description the title unless given."""
+    await hass.services.async_call(
+        DOMAIN, "create_article",
+        {"title": "Algerian Couscous", "text": "<p>x</p>", "image": " http://tandoor.test/media/recipes/14.jpg "},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        DOMAIN, "create_article",
+        {"title": "Soup", "text": "<p>x</p>", "image": "images/soup.jpg", "image_alt": "A bowl of soup"},
+        blocking=True,
+    )
+    await hass.services.async_call(DOMAIN, "create_article", {"title": "Plain", "text": "x", "image": " "}, blocking=True)
+    posted = [data for method, url, data in joomla.requests if method == "POST"]
+    assert posted[0]["images"]["image_intro"] == "http://tandoor.test/media/recipes/14.jpg"
+    assert posted[0]["images"]["image_intro_alt"] == "Algerian Couscous"
+    assert posted[0]["images"]["image_fulltext"] == ""
+    assert posted[1]["images"]["image_intro_alt"] == "A bowl of soup"
+    assert "images" not in posted[2]
+
+
 async def test_create_article_refused(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
     """A user who may not create articles gets its own error."""
     joomla.status["articles"] = 403

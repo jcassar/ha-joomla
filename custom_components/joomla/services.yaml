@@ -49,6 +49,13 @@ create_article:
     note:
       selector:
         text:
+    image:
+      example: "images/recipes/couscous.jpg"
+      selector:
+        text:
+    image_alt:
+      selector:
+        text:
 
 set_article_state:
   fields:

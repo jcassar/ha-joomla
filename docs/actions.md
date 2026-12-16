@@ -3,7 +3,7 @@
 
 | Action | What Joomla does |
 |---|---|
-| `joomla.create_article` | Writes an article: `title`, `text` (HTML), and optionally `category_id` (2, Uncategorised, by default), `state`, `featured`, `language`, `alias`, `note`. Returns `article_id` and `alias`. |
+| `joomla.create_article` | Writes an article: `title`, `text` (HTML), and optionally `category_id` (2, Uncategorised, by default), `state`, `featured`, `language`, `alias`, `note`, and `image` (the intro picture blog and category lists show: a site path such as `images/x.jpg` or a full URL) with `image_alt`. Returns `article_id` and `alias`. |
 | `joomla.set_article_state` | Sets an article (`article_id`) to `published`, `unpublished`, `archived` or `trashed`. |
 | `joomla.get_article` | Reads an article (`article_id`) and returns it: `title`, `alias`, `text` (the intro and full text, HTML), `state`, `featured`, `category_id`, `category`, `language`, `created`, `publish_up`, `modified`, `image` (`image_intro`, `image_full`, as full URLs) and `link`. Changes nothing. |
 | **Site offline** switch | `switch.turn_on` takes the site offline (Joomla's maintenance mode), `switch.turn_off` brings it back. Needs a Super User's token. |
@@ -28,23 +28,24 @@ actions:
       message: "Posted article {{ article.article_id }}"
 ```
 
-An article sent to [Tandoor Recipes](https://github.com/jcassar/ha-tandoor) as a recipe (Tandoor reads the list under
-its Ingredients heading and the steps under Directions):
+A [Tandoor Recipes](https://github.com/jcassar/ha-tandoor) recipe published as an article, with its picture
+(ha-tandoor's `tandoor.get_recipe` writes the article's HTML;
+[the full script](https://github.com/jcassar/ha-tandoor/blob/main/docs/joomla.md)):
 
 ```yaml
 actions:
-  - action: joomla.get_article
+  - action: tandoor.get_recipe
     data:
-      article_id: 12
-    response_variable: article
-  - action: tandoor.import_recipe
+      name: "Algerian Couscous"
+    response_variable: found
+  - action: joomla.create_article
     data:
-      name: "{{ article.title }}"
-      html: "{{ article.text }}"
-      image_url: "{{ article.image or '' }}"
-      source_url: "{{ article.link }}"
-      keywords: [Joomla]
-    response_variable: recipe
+      title: "{{ found.name }}"
+      text: "{{ found.html }}"
+      category_id: 8
+      state: unpublished
+      image: "{{ found.image_url or '' }}"
+      alias: "{{ found.name | slugify | replace('_', '-') }}"
 ```
 
 The site offline during the nightly backup:

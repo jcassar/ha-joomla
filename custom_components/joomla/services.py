@@ -41,6 +41,8 @@ ATTR_LANGUAGE = "language"
 ATTR_ALIAS = "alias"
 ATTR_NOTE = "note"
 ATTR_ARTICLE_ID = "article_id"
+ATTR_IMAGE = "image"
+ATTR_IMAGE_ALT = "image_alt"
 
 # Joomla's "Uncategorised" category for articles on a new site.
 DEFAULT_CATEGORY = 2
@@ -58,6 +60,8 @@ CREATE_SCHEMA = vol.Schema(
         vol.Optional(ATTR_LANGUAGE, default="*"): vol.All(cv.string, vol.Length(min=1, max=7)),
         vol.Optional(ATTR_ALIAS): vol.All(cv.string, vol.Length(max=400)),
         vol.Optional(ATTR_NOTE): vol.All(cv.string, vol.Length(max=255)),
+        vol.Optional(ATTR_IMAGE): cv.string,
+        vol.Optional(ATTR_IMAGE_ALT): vol.All(cv.string, vol.Length(max=255)),
     }
 )
 
@@ -126,6 +130,18 @@ async def _create_article(call: ServiceCall) -> ServiceResponse:
     }
     if call.data.get(ATTR_NOTE):
         fields["note"] = call.data[ATTR_NOTE]
+    if image := (call.data.get(ATTR_IMAGE) or "").strip():
+        # The intro image: the one blog and category lists show. A site path (images/x.jpg) or a full URL.
+        fields["images"] = {
+            "image_intro": image,
+            "image_intro_alt": call.data.get(ATTR_IMAGE_ALT) or call.data[ATTR_TITLE],
+            "float_intro": "",
+            "image_intro_caption": "",
+            "image_fulltext": "",
+            "image_fulltext_alt": "",
+            "float_fulltext": "",
+            "image_fulltext_caption": "",
+        }
     try:
         article = await coordinator.client.async_create_article(fields)
     except JoomlaError as err:
