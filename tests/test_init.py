@@ -6,6 +6,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 from __future__ import annotations
 
+import base64
+
 import aiohttp
 import pytest
 import voluptuous as vol
@@ -23,7 +25,7 @@ from custom_components.joomla.api import JoomlaClient, normalize_url
 from custom_components.joomla.const import DOMAIN, EVENT_JOOMLA
 from custom_components.joomla.diagnostics import async_get_config_entry_diagnostics
 
-from .conftest import TOKEN, WEBHOOK_ID, FakeJoomla, entry_data, joomla_time
+from .conftest import SITE, TOKEN, WEBHOOK_ID, FakeJoomla, entry_data, joomla_time
 
 
 def _state(hass: HomeAssistant, entity_id: str) -> str:
@@ -254,7 +256,8 @@ async def test_create_article_image(
     """A picture by URL is copied to the site's images folder and the article uses the copy, in its text too;
     a site path, or copy_image off, is used as given; a copy already there is kept."""
     pic = "http://tandoor.test/media/recipes/14.jpg"
-    aioclient_mock.get(pic, content=b"\xff\xd8jpeg", headers={"Content-Type": "image/jpeg"})
+    jpeg = b"\xff\xd8" + bytes(range(256)) * 600  # 150 kB: read in several chunks
+    aioclient_mock.get(pic, content=jpeg, headers={"Content-Type": "image/jpeg"})
     result = await hass.services.async_call(
         DOMAIN, "create_article",
         {"title": "Algerian Couscous", "text": f'<p><img src="{pic}"></p>', "image": f" {pic} ",
@@ -263,7 +266,7 @@ async def test_create_article_image(
     )
     assert result["image"] == "images/recipes/algerian-couscous.jpg"
     assert joomla.media["local-images:/recipes"] is None
-    assert joomla.media["local-images:/recipes/algerian-couscous.jpg"] == "/9hqcGVn"
+    assert base64.b64decode(joomla.media["local-images:/recipes/algerian-couscous.jpg"]) == jpeg
     await hass.services.async_call(
         DOMAIN, "create_article",
         {"title": "Couscous again", "alias": "algerian-couscous", "text": "x", "image": pic, "image_folder": "recipes"},
@@ -283,7 +286,7 @@ async def test_create_article_image(
     assert posted[0]["articletext"] == '<p><img src="images/recipes/algerian-couscous.jpg"></p>'
     assert posted[0]["images"]["image_intro_alt"] == "Algerian Couscous"
     assert posted[0]["images"]["image_fulltext"] == ""
-    assert posted[1]["images"]["image_intro"] == "images/recipes/algerian-couscous.jpg"
+    assert posted[1]["images"]["image_intro"] == "images/recipes/algerian-couscous-2.jpg"
     assert posted[2]["images"]["image_intro_alt"] == "A bowl of soup"
     assert posted[3]["images"]["image_intro"] == pic
     assert "images" not in posted[4]
@@ -544,3 +547,18 @@ async def test_diagnostics(hass: HomeAssistant, setup_integration: MockConfigEnt
     assert diag["site"]["articles"]["published"] == 2
     assert "latest" not in diag["site"]["articles"]
     assert diag["site"]["offline"] is False
+
+
+async def test_upload_image_names(hass: HomeAssistant, joomla: FakeJoomla) -> None:
+    """Numbered names while taken; a name without extension; no folder; all taken refused."""
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.joomla.api import JoomlaRequestError
+
+    client = JoomlaClient(async_get_clientsession(hass), SITE, TOKEN)
+    joomla.media["local-images:/pic"] = "x"
+    assert await client.async_upload_image("", "pic", b"1") == "images/pic-2"
+    joomla.media.update({f"local-images:/f/a-{n}.png": "x" for n in range(2, 100)})
+    joomla.media["local-images:/f/a.png"] = "x"
+    with pytest.raises(JoomlaRequestError):
+        await client.async_upload_image("f", "a.png", b"1")

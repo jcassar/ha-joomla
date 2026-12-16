@@ -279,20 +279,23 @@ class JoomlaClient:
 
     async def async_upload_image(self, folder: str, name: str, content: bytes) -> str:
         """Puts a picture in the site's images folder (images/<folder>/<name>) through the Media web service;
-        returns its site path. A file already there with that name is kept and its path returned."""
+        returns its site path. A file already there is left alone: the picture gets the next free name (name-2...)."""
         folder = folder.strip("/")
         if folder:
             try:  # The folder first: Joomla does not make it for a file.
                 await self._request("POST", "media/files", body={"path": f"local-images:/{folder}"})
             except JoomlaConflictError:
                 pass
-        path = f"{folder}/{name}" if folder else name
-        try:
-            await self._request(
-                "POST",
-                "media/files",
-                body={"path": f"local-images:/{path}", "content": base64.b64encode(content).decode()},
-            )
-        except JoomlaConflictError:
-            pass
-        return f"images/{path}"
+        stem, dot, ext = name.rpartition(".")
+        if not dot:
+            stem, ext = name, ""
+        data = base64.b64encode(content).decode()
+        for number in range(1, 100):
+            file = f"{stem}{'' if number == 1 else f'-{number}'}{dot}{ext}"
+            path = f"{folder}/{file}" if folder else file
+            try:
+                await self._request("POST", "media/files", body={"path": f"local-images:/{path}", "content": data})
+            except JoomlaConflictError:
+                continue
+            return f"images/{path}"
+        raise JoomlaRequestError(f"images/{folder}: {name} and its 98 numbered names are all taken")

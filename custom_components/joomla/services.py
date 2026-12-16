@@ -181,7 +181,12 @@ async def _copy_image(call: ServiceCall, client: Any, url: str) -> str:
             kind = resp.content_type
             if resp.status != 200 or kind not in IMAGE_TYPES:
                 raise JoomlaConnectionError(f"{url} answered HTTP {resp.status} ({kind})")
-            content = await resp.content.read(IMAGE_MAX + 1)
+            content = b""
+            # To the end: a single read() returns only what has arrived so far.
+            async for chunk in resp.content.iter_chunked(65536):
+                content += chunk
+                if len(content) > IMAGE_MAX:
+                    break
     except (aiohttp.ClientError, TimeoutError) as err:
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="image_failed", translation_placeholders={"error": str(err)}
