@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import unquote, urlsplit
 from typing import Any, NoReturn
 
 import aiohttp
@@ -29,7 +30,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
 from .api import JoomlaConnectionError, JoomlaError, JoomlaForbiddenError, JoomlaNotFoundError, JoomlaRequestError
-from .const import ACCESS_LEVELS, ARTICLE_STATES, DOMAIN
+from .const import ACCESS_LEVELS, ARTICLE_STATES, DOMAIN, LOGGER
 from .coordinator import JoomlaConfigEntry
 from .site import _image, _int
 
@@ -261,8 +262,9 @@ async def _download(call: ServiceCall, url: str) -> tuple[bytes, str]:
     return content, kind
 
 
-def _intro_path(images: Any) -> str:
-    """An article's intro image as stored ("images/x.jpg"), without Joomla's #joomlaImage suffix; "" for none."""
+def _intro_path(images: Any, base: str) -> str:
+    """An article's intro image as a site path ("images/x.jpg"), however it is stored (relative, with a leading
+    slash or as a full URL on the site) and without Joomla's #joomlaImage suffix; "" for none."""
     if isinstance(images, str):
         try:
             images = json.loads(images)
@@ -270,7 +272,11 @@ def _intro_path(images: Any) -> str:
             return ""
     if not isinstance(images, dict):
         return ""
-    return str(images.get("image_intro") or "").split("#", 1)[0].strip()
+    path = str(images.get("image_intro") or "").split("#", 1)[0].strip()
+    for prefix in (f"{base.rstrip('/')}/", urlsplit(base).path.rstrip("/") + "/"):
+        if prefix != "/" and path.startswith(prefix):
+            path = path[len(prefix) :]
+    return unquote(path.lstrip("/"))
 
 
 async def _same_file(call: ServiceCall, url: str, content: bytes) -> bool:
@@ -316,10 +322,14 @@ async def _update_article(call: ServiceCall) -> ServiceResponse:
     if image:
         if call.data[ATTR_COPY_IMAGE] and re.match(r"https?://", image, re.I):
             content, kind = await _download(call, image)
-            old_path = _intro_path(current.get("images"))
-            if old_path.startswith("images/") and old_path.endswith(f".{IMAGE_TYPES[kind]}") and await _same_file(
-                call, f"{client.url}/{old_path}", content
-            ):
+            old_path = _intro_path(current.get("images"), client.url)
+            same = (
+                old_path.startswith("images/")
+                and old_path.endswith(f".{IMAGE_TYPES[kind]}")
+                and await _same_file(call, f"{client.url}/{old_path}", content)
+            )
+            LOGGER.debug("Article %s: picture %r %s", article_id, old_path, "kept" if same else "replaced")
+            if same:
                 copy = old_path
             else:
                 base = slugify(call.data.get(ATTR_ALIAS) or title).replace("_", "-") or "picture"
@@ -334,7 +344,8 @@ async def _update_article(call: ServiceCall) -> ServiceResponse:
             image = copy
         fields["images"] = _images(image, call.data.get(ATTR_IMAGE_ALT) or title)
     if text is not None:
-        fields["articletext"] = text
+        # All three: Joomla's API takes the intro and full text on a change, articletext on a new article.
+        fields.update(articletext=text, introtext=text, fulltext="")
     try:
         if fields:
             await client.async_update_article(article_id, fields)

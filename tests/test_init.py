@@ -312,6 +312,7 @@ async def test_update_article(
     assert result == {"article_id": 3, "alias": "draft", "image": "images/recipes/jam.jpg"}
     patched = [data for method, url, data in joomla.requests if method == "PATCH"]
     assert patched[-1]["articletext"] == '<p><img src="images/recipes/jam.jpg"></p>'
+    assert patched[-1]["introtext"] == patched[-1]["articletext"] and patched[-1]["fulltext"] == ""
     assert patched[-1]["images"]["image_intro"] == "images/recipes/jam.jpg"
     assert patched[-1]["images"]["image_intro_alt"] == "Apricot Jam"
     assert patched[-1]["note"] == "Tandoor recipe 6 · 2026-12-17" and patched[-1]["access"] == 2
@@ -330,6 +331,15 @@ async def test_update_article(
     patched = [data for method, url, data in joomla.requests if method == "PATCH"]
     assert patched[-1]["state"] == 1 and patched[-1]["featured"] == 1 and patched[-1]["catid"] == 8
     assert "articletext" not in patched[-1]
+
+    # The picture stored as a full URL on the site is the same file too.
+    joomla.articles[2]["images"] = {"image_intro": "http://joomla.test/images/recipes/jam.jpg"}
+    result = await hass.services.async_call(
+        DOMAIN, "update_article", {"article_id": 3, "image": pic, "image_folder": "recipes"},
+        blocking=True, return_response=True,
+    )
+    assert result["image"] == "images/recipes/jam.jpg"
+    patched = [data for method, url, data in joomla.requests if method == "PATCH"]
 
     # Nothing to change: no PATCH; a site path is used as given; an unknown article is named.
     count = len(patched)
