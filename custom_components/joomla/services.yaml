@@ -56,6 +56,15 @@ create_article:
     image_alt:
       selector:
         text:
+    copy_image:
+      default: true
+      selector:
+        boolean:
+    image_folder:
+      default: articles
+      example: recipes
+      selector:
+        text:
 
 set_article_state:
   fields:

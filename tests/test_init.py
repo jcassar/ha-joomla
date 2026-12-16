@@ -6,7 +6,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 from __future__ import annotations
 
+import aiohttp
 import pytest
+import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -14,6 +16,7 @@ from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.joomla.api import JoomlaClient, normalize_url
@@ -212,7 +215,7 @@ async def test_create_article(hass: HomeAssistant, setup_integration: MockConfig
         blocking=True,
         return_response=True,
     )
-    assert response == {"article_id": 100, "alias": "new-article"}
+    assert response == {"article_id": 100, "alias": "new-article", "image": None}
     posted = [data for method, url, data in joomla.requests if method == "POST"]
     assert posted == [
         {"title": "Power is back", "articletext": "<p>14:05</p>", "catid": 2, "state": 1, "featured": 1,
@@ -245,11 +248,25 @@ async def test_create_article_options(hass: HomeAssistant, setup_integration: Mo
     assert posted[0]["note"] == "from HA"
 
 
-async def test_create_article_image(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
-    """A picture becomes the article's intro image, its description the title unless given."""
+async def test_create_article_image(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A picture by URL is copied to the site's images folder and the article uses the copy, in its text too;
+    a site path, or copy_image off, is used as given; a copy already there is kept."""
+    pic = "http://tandoor.test/media/recipes/14.jpg"
+    aioclient_mock.get(pic, content=b"\xff\xd8jpeg", headers={"Content-Type": "image/jpeg"})
+    result = await hass.services.async_call(
+        DOMAIN, "create_article",
+        {"title": "Algerian Couscous", "text": f'<p><img src="{pic}"></p>', "image": f" {pic} ",
+         "image_folder": "recipes"},
+        blocking=True, return_response=True,
+    )
+    assert result["image"] == "images/recipes/algerian-couscous.jpg"
+    assert joomla.media["local-images:/recipes"] is None
+    assert joomla.media["local-images:/recipes/algerian-couscous.jpg"] == "/9hqcGVn"
     await hass.services.async_call(
         DOMAIN, "create_article",
-        {"title": "Algerian Couscous", "text": "<p>x</p>", "image": " http://tandoor.test/media/recipes/14.jpg "},
+        {"title": "Couscous again", "alias": "algerian-couscous", "text": "x", "image": pic, "image_folder": "recipes"},
         blocking=True,
     )
     await hass.services.async_call(
@@ -257,13 +274,49 @@ async def test_create_article_image(hass: HomeAssistant, setup_integration: Mock
         {"title": "Soup", "text": "<p>x</p>", "image": "images/soup.jpg", "image_alt": "A bowl of soup"},
         blocking=True,
     )
+    await hass.services.async_call(
+        DOMAIN, "create_article", {"title": "Linked", "text": "x", "image": pic, "copy_image": False}, blocking=True
+    )
     await hass.services.async_call(DOMAIN, "create_article", {"title": "Plain", "text": "x", "image": " "}, blocking=True)
-    posted = [data for method, url, data in joomla.requests if method == "POST"]
-    assert posted[0]["images"]["image_intro"] == "http://tandoor.test/media/recipes/14.jpg"
+    posted = [data for method, url, data in joomla.requests if method == "POST" and url.endswith("content/articles")]
+    assert posted[0]["images"]["image_intro"] == "images/recipes/algerian-couscous.jpg"
+    assert posted[0]["articletext"] == '<p><img src="images/recipes/algerian-couscous.jpg"></p>'
     assert posted[0]["images"]["image_intro_alt"] == "Algerian Couscous"
     assert posted[0]["images"]["image_fulltext"] == ""
-    assert posted[1]["images"]["image_intro_alt"] == "A bowl of soup"
-    assert "images" not in posted[2]
+    assert posted[1]["images"]["image_intro"] == "images/recipes/algerian-couscous.jpg"
+    assert posted[2]["images"]["image_intro_alt"] == "A bowl of soup"
+    assert posted[3]["images"]["image_intro"] == pic
+    assert "images" not in posted[4]
+
+
+async def test_create_article_image_failed(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """No article when the picture cannot be copied: not found, not a picture, too large, unreachable, or the
+    site's Media refusing it."""
+    aioclient_mock.get("http://p.test/404.jpg", status=404)
+    aioclient_mock.get("http://p.test/page", text="<html>", headers={"Content-Type": "text/html"})
+    aioclient_mock.get("http://p.test/big.png", content=b"x" * (10 * 1024 * 1024 + 1),
+                       headers={"Content-Type": "image/png"})
+    aioclient_mock.get("http://p.test/down.jpg", exc=aiohttp.ClientConnectionError("down"))
+    aioclient_mock.get("http://p.test/ok.webp", content=b"w", headers={"Content-Type": "image/webp"})
+    for url in ("http://p.test/404.jpg", "http://p.test/page", "http://p.test/big.png", "http://p.test/down.jpg"):
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call(
+                DOMAIN, "create_article", {"title": "T", "text": "x", "image": url}, blocking=True
+            )
+        assert err.value.translation_key == "image_failed"
+    joomla.status["media"] = 403
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN, "create_article", {"title": "T", "text": "x", "image": "http://p.test/ok.webp"}, blocking=True
+        )
+    assert err.value.translation_key == "forbidden"
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN, "create_article", {"title": "T", "text": "x", "image_folder": "../etc"}, blocking=True
+        )
+    assert not [r for r in joomla.requests if r[0] == "POST" and r[1].endswith("content/articles")]
 
 
 async def test_create_article_refused(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:

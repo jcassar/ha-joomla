@@ -8,8 +8,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 from __future__ import annotations
 
+import re
 from typing import Any, NoReturn
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID
@@ -22,8 +24,10 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import slugify
 
-from .api import JoomlaError, JoomlaForbiddenError, JoomlaNotFoundError, JoomlaRequestError
+from .api import JoomlaConnectionError, JoomlaError, JoomlaForbiddenError, JoomlaNotFoundError, JoomlaRequestError
 from .const import ARTICLE_STATES, DOMAIN
 from .coordinator import JoomlaConfigEntry
 from .site import _image, _int
@@ -43,6 +47,11 @@ ATTR_NOTE = "note"
 ATTR_ARTICLE_ID = "article_id"
 ATTR_IMAGE = "image"
 ATTR_IMAGE_ALT = "image_alt"
+ATTR_COPY_IMAGE = "copy_image"
+ATTR_IMAGE_FOLDER = "image_folder"
+
+IMAGE_MAX = 10 * 1024 * 1024
+IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
 
 # Joomla's "Uncategorised" category for articles on a new site.
 DEFAULT_CATEGORY = 2
@@ -62,6 +71,10 @@ CREATE_SCHEMA = vol.Schema(
         vol.Optional(ATTR_NOTE): vol.All(cv.string, vol.Length(max=255)),
         vol.Optional(ATTR_IMAGE): cv.string,
         vol.Optional(ATTR_IMAGE_ALT): vol.All(cv.string, vol.Length(max=255)),
+        vol.Optional(ATTR_COPY_IMAGE, default=True): cv.boolean,
+        vol.Optional(ATTR_IMAGE_FOLDER, default="articles"): vol.All(
+            cv.string, vol.Match(r"^[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-]+)*$")
+        ),
     }
 )
 
@@ -130,7 +143,13 @@ async def _create_article(call: ServiceCall) -> ServiceResponse:
     }
     if call.data.get(ATTR_NOTE):
         fields["note"] = call.data[ATTR_NOTE]
+    text = call.data[ATTR_TEXT]
     if image := (call.data.get(ATTR_IMAGE) or "").strip():
+        if call.data[ATTR_COPY_IMAGE] and re.match(r"https?://", image, re.I):
+            # A copy on the site: visitors then need not reach where the picture came from.
+            copy = await _copy_image(call, coordinator.client, image)
+            fields["articletext"] = text.replace(image, copy)
+            image = copy
         # The intro image: the one blog and category lists show. A site path (images/x.jpg) or a full URL.
         fields["images"] = {
             "image_intro": image,
@@ -151,7 +170,37 @@ async def _create_article(call: ServiceCall) -> ServiceResponse:
     return {
         "article_id": int(article_id) if str(article_id).isdigit() else article_id,
         "alias": article.get("alias"),
+        "image": image or None,
     }
+
+
+async def _copy_image(call: ServiceCall, client: Any, url: str) -> str:
+    """Downloads the picture (from Home Assistant) and puts it in the site's images/<image_folder>."""
+    try:
+        async with async_get_clientsession(call.hass).get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+            kind = resp.content_type
+            if resp.status != 200 or kind not in IMAGE_TYPES:
+                raise JoomlaConnectionError(f"{url} answered HTTP {resp.status} ({kind})")
+            content = await resp.content.read(IMAGE_MAX + 1)
+    except (aiohttp.ClientError, TimeoutError) as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="image_failed", translation_placeholders={"error": str(err)}
+        ) from err
+    except JoomlaConnectionError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="image_failed", translation_placeholders={"error": str(err)}
+        ) from err
+    if len(content) > IMAGE_MAX:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="image_failed",
+            translation_placeholders={"error": "larger than 10 MB"},
+        )
+    base = slugify(call.data.get(ATTR_ALIAS) or call.data[ATTR_TITLE]).replace("_", "-") or "picture"
+    try:
+        return await client.async_upload_image(call.data[ATTR_IMAGE_FOLDER], f"{base}.{IMAGE_TYPES[kind]}", content)
+    except JoomlaError as err:
+        _raise(err)
 
 
 async def _set_article_state(call: ServiceCall) -> None:

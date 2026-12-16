@@ -163,6 +163,7 @@
     "article_not_found": { "message": "There is no such article." },
     "refused": { "message": "Joomla refused it: {error}" },
     "request_failed": { "message": "The Joomla site did not do it: {error}" },
+    "image_failed": { "message": "The picture could not be copied to the site: {error}" },
     "entry_not_loaded": { "message": "The Joomla site {entry_id} is not set up or not loaded." },
     "entry_required": { "message": "More than one Joomla site is set up: choose one." }
   },
@@ -191,7 +192,9 @@
         "alias": { "name": "Alias", "description": "The article's address name. Made from the title when left empty." },
         "note": { "name": "Note", "description": "A note shown only in the administrator's article list." },
         "image": { "name": "Picture", "description": "The article's intro picture, shown in blog and category lists: a site path such as images/recipes/x.jpg, or a full URL." },
-        "image_alt": { "name": "Picture description", "description": "The picture's alternative text (the title when left out)." }
+        "image_alt": { "name": "Picture description", "description": "The picture's alternative text (the title when left out)." },
+        "copy_image": { "name": "Copy the picture to the site", "description": "A picture given by full URL is downloaded by Home Assistant and put in the site's images folder, and the article (its text included) uses that copy: visitors need not reach where it came from. Needs the Web Services - Media plugin and the user's permission in Media." },
+        "image_folder": { "name": "Picture folder", "description": "The folder under images/ for the copy (articles by default)." }
       }
     },
     "set_article_state": {

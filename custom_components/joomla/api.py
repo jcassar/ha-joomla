@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
 import asyncio
+import base64
 import ssl
 from typing import Any
 from urllib.parse import urlencode
@@ -51,6 +52,10 @@ class JoomlaNotFoundError(JoomlaError):
 
 class JoomlaRequestError(JoomlaError):
     """Joomla refused the request's data (400, 409, 422...); the message is Joomla's."""
+
+
+class JoomlaConflictError(JoomlaRequestError):
+    """Joomla answered 409: the thing (a file, a folder) is already there."""
 
 
 def normalize_url(url: str) -> str:
@@ -173,7 +178,9 @@ class JoomlaClient:
             raise JoomlaForbiddenError(message or "not allowed")
         if status == 404:
             raise JoomlaNotFoundError(message or "not found")
-        if status in (400, 409, 422) and message:
+        if status == 409:
+            raise JoomlaConflictError(message or "already there")
+        if status in (400, 422) and message:
             raise JoomlaRequestError(message)
         if 300 <= status < 400:
             raise JoomlaConnectionError(
@@ -269,3 +276,23 @@ class JoomlaClient:
         article with a 400 about its check-out, not a 404."""
         await self.async_get_article(article_id)
         await self._request("PATCH", f"content/articles/{int(article_id)}", body=fields)
+
+    async def async_upload_image(self, folder: str, name: str, content: bytes) -> str:
+        """Puts a picture in the site's images folder (images/<folder>/<name>) through the Media web service;
+        returns its site path. A file already there with that name is kept and its path returned."""
+        folder = folder.strip("/")
+        if folder:
+            try:  # The folder first: Joomla does not make it for a file.
+                await self._request("POST", "media/files", body={"path": f"local-images:/{folder}"})
+            except JoomlaConflictError:
+                pass
+        path = f"{folder}/{name}" if folder else name
+        try:
+            await self._request(
+                "POST",
+                "media/files",
+                body={"path": f"local-images:/{path}", "content": base64.b64encode(content).decode()},
+            )
+        except JoomlaConflictError:
+            pass
+        return f"images/{path}"

@@ -178,6 +178,7 @@ class FakeJoomla:
         self.status: dict[str, int] = {}  # section ("articles", "users", "config", "extensions") -> forced status
         self.requests: list[tuple[str, str, Any]] = []
         self.next_id = 100
+        self.media: dict[str, str | None] = {}  # "local-images:/x/y.jpg" -> base64 content (None for a folder)
 
     # ---- helpers -------------------------------------------------------------------------------------------------
 
@@ -232,12 +233,18 @@ class FakeJoomla:
             "extensions": "extensions",
             "menus": "menus",
             "modules": "modules",
+            "media": "media",
         }.get(path.split("/", 1)[0], "")
         if section in self.status:
             return _error(self.status[section], "Not allowed" if self.status[section] == 403 else "Not found")
         method = method.upper()
         if path == "content/articles" and method == "GET":
             return self._list(method, url, self._articles(url), "articles")
+        if path == "media/files" and method == "POST":
+            if data["path"] in self.media:
+                return _error(HTTPStatus.CONFLICT, "File already exists")
+            self.media[data["path"]] = data.get("content")
+            return AiohttpClientMockResponse(method, url, json={"data": {"type": "media", "attributes": {}}})
         if path == "content/articles" and method == "POST":
             if not str(data.get("title", "")).strip() or not data.get("catid"):
                 return _error(HTTPStatus.BAD_REQUEST, "Field required: Title")
