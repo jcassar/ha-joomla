@@ -1,4 +1,4 @@
-"""The integration's actions: create an article, publish, unpublish, archive or trash one, and read one.
+"""The integration's actions: create an article, publish, unpublish, archive or trash one, read one, and list them.
 
 The token's user needs Joomla's create or edit-state permission in the article's category; Joomla checks it.
 
@@ -35,6 +35,7 @@ from .site import _image, _int
 SERVICE_CREATE_ARTICLE = "create_article"
 SERVICE_SET_ARTICLE_STATE = "set_article_state"
 SERVICE_GET_ARTICLE = "get_article"
+SERVICE_GET_ARTICLES = "get_articles"
 
 ATTR_TITLE = "title"
 ATTR_TEXT = "text"
@@ -50,6 +51,8 @@ ATTR_IMAGE = "image"
 ATTR_IMAGE_ALT = "image_alt"
 ATTR_COPY_IMAGE = "copy_image"
 ATTR_IMAGE_FOLDER = "image_folder"
+ATTR_SEARCH = "search"
+ATTR_LIMIT = "limit"
 
 IMAGE_MAX = 10 * 1024 * 1024
 IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
@@ -92,7 +95,19 @@ STATE_SCHEMA = vol.Schema(
 
 GET_SCHEMA = vol.Schema({**ENTRY, vol.Required(ATTR_ARTICLE_ID): vol.All(vol.Coerce(int), vol.Range(min=1))})
 
+GET_LIST_SCHEMA = vol.Schema(
+    {
+        **ENTRY,
+        vol.Optional(ATTR_CATEGORY_ID): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        # Published and unpublished when not given, as Joomla's own list.
+        vol.Optional(ATTR_STATE): vol.In(list(ARTICLE_STATES)),
+        vol.Optional(ATTR_SEARCH): vol.All(cv.string, vol.Length(min=1, max=200)),
+        vol.Optional(ATTR_LIMIT, default=100): vol.All(vol.Coerce(int), vol.Range(min=1, max=500)),
+    }
+)
+
 STATE_NAMES = {value: name for name, value in ARTICLE_STATES.items()}
+ACCESS_NAMES = {value: name for name, value in ACCESS_LEVELS.items()}
 
 
 def _entry(hass: HomeAssistant, call: ServiceCall) -> JoomlaConfigEntry:
@@ -267,6 +282,51 @@ async def _get_article(call: ServiceCall) -> ServiceResponse:
     }
 
 
+async def _get_articles(call: ServiceCall) -> ServiceResponse:
+    """A list of articles, newest first, with what tells them apart: alias, note, state, access and dates. No text:
+    get_article reads one whole."""
+    entry = _entry(call.hass, call)
+    client = entry.runtime_data.client
+    filters: dict[str, Any] = {}
+    if ATTR_CATEGORY_ID in call.data:
+        filters["category"] = call.data[ATTR_CATEGORY_ID]
+    if ATTR_STATE in call.data:
+        filters["state"] = ARTICLE_STATES[call.data[ATTR_STATE]]
+    if ATTR_SEARCH in call.data:
+        filters["search"] = call.data[ATTR_SEARCH]
+    try:
+        items = await client.async_list_all(
+            "content/articles", filters, most=call.data[ATTR_LIMIT], ordering="a.id", direction="DESC"
+        )
+    except JoomlaError as err:
+        _raise(err)
+    base = client.url
+    articles = []
+    for a in items:
+        article_id = _int(a.get("id"))
+        catid = _int(a.get("catid")) or _int((a.get("_rel") or {}).get("category"))
+        access = _int(a.get("access"))
+        articles.append(
+            {
+                "article_id": article_id,
+                "title": str(a.get("title") or ""),
+                "alias": str(a.get("alias") or ""),
+                "note": str(a.get("note") or ""),
+                "state": STATE_NAMES.get(_int(a.get("state")), a.get("state")),
+                "featured": bool(_int(a.get("featured"))),
+                "access": ACCESS_NAMES.get(access, access),
+                "category_id": catid,
+                "language": a.get("language") or "*",
+                "created": a.get("created"),
+                "modified": a.get("modified"),
+                "publish_up": a.get("publish_up"),
+                "link": f"{base}/index.php?option=com_content&view=article&id={article_id}"
+                + (f"&catid={catid}" if catid else ""),
+            }
+        )
+    return {"articles": articles}
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Registers the actions (once, for every site)."""
@@ -280,4 +340,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SET_ARTICLE_STATE, _set_article_state, schema=STATE_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_GET_ARTICLE, _get_article, schema=GET_SCHEMA, supports_response=SupportsResponse.ONLY
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GET_ARTICLES, _get_articles, schema=GET_LIST_SCHEMA, supports_response=SupportsResponse.ONLY
     )

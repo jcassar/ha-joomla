@@ -115,3 +115,35 @@ get_article:
           min: 1
           max: 100000000
           mode: box
+
+get_articles:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: joomla
+    category_id:
+      selector:
+        number:
+          min: 1
+          max: 100000000
+          mode: box
+    state:
+      selector:
+        select:
+          translation_key: article_state
+          options:
+            - published
+            - unpublished
+            - archived
+            - trashed
+    search:
+      selector:
+        text:
+    limit:
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box

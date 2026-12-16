@@ -217,6 +217,17 @@
         "config_entry_id": { "name": "Site", "description": "The Joomla site. Needed only when more than one is set up." },
         "article_id": { "name": "Article ID", "description": "The article's ID, as Joomla's article list shows it." }
       }
+    },
+    "get_articles": {
+      "name": "Get articles",
+      "description": "Lists articles, newest first: their title, alias, note, state, access, category and dates (no text). Use it to know which articles a category has, recipes sent from Tandoor Recipes for example.",
+      "fields": {
+        "config_entry_id": { "name": "Site", "description": "The Joomla site. Needed only when more than one is set up." },
+        "category_id": { "name": "Category ID", "description": "Only this category's articles." },
+        "state": { "name": "State", "description": "Only articles in this state. Published and unpublished when not given." },
+        "search": { "name": "Search", "description": "Only articles whose title has these words (id:12 for one article)." },
+        "limit": { "name": "Most articles", "description": "At most this many (up to 500)." }
+      }
     }
   }
 }

@@ -24,6 +24,8 @@ API_PATH = "/api/index.php/v1"
 CONFIG_PAGE = 500
 # The most read of the home page (for its look): its head, where the template sets the colours, is at the start.
 PAGE_MAX = 1_000_000
+# Items asked for on each page of a whole list.
+LIST_PAGE = 100
 
 
 class JoomlaError(Exception):
@@ -231,6 +233,31 @@ class JoomlaClient:
             params["list[direction]"] = direction
         params.update(extra or {})
         return _items(await self._request("GET", path, params))
+
+    async def async_list_all(
+        self,
+        path: str,
+        filters: dict[str, Any] | None = None,
+        most: int = 500,
+        ordering: str | None = None,
+        direction: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Every item of a list, page after page, up to most."""
+        items: list[dict[str, Any]] = []
+        while len(items) < most:
+            limit = min(LIST_PAGE, most - len(items))
+            params: dict[str, Any] = {"page[offset]": len(items), "page[limit]": limit}
+            for key, value in (filters or {}).items():
+                params[f"filter[{key}]"] = value
+            if ordering:
+                params["list[ordering]"] = ordering
+            if direction:
+                params["list[direction]"] = direction
+            page = _items(await self._request("GET", path, params))
+            items.extend(page)
+            if len(page) < limit:
+                break
+        return items[:most]
 
     async def async_get_config(self) -> dict[str, Any]:
         """The global configuration, without the secrets Joomla never returns (needs a Super User's token)."""

@@ -378,6 +378,49 @@ async def test_get_article(hass: HomeAssistant, setup_integration: MockConfigEnt
     assert err.value.translation_key == "article_not_found"
 
 
+async def test_get_articles(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """get_articles lists them newest first, page after page, with their note and access; filters are sent on."""
+    for n in range(150):
+        joomla.articles.append(
+            {"id": 100 + n, "title": f"Recipe {n}", "alias": f"recipe-{n}", "state": n % 2, "featured": 0,
+             "publish_up": "2026-12-16 08:00:00", "hits": 0, "catid": 10, "access": 2, "note": f"Tandoor recipe {n}",
+             "created": "2026-12-16 08:00:00", "modified": "2026-12-16 09:00:00"}
+        )
+    joomla.articles[0]["access"] = 77
+    answer = await hass.services.async_call(
+        DOMAIN, "get_articles", {"category_id": 10, "limit": 500}, blocking=True, return_response=True
+    )
+    articles = answer["articles"]
+    assert len(articles) == 150
+    assert [a["article_id"] for a in articles[:2]] == [249, 248]
+    newest = articles[0]
+    assert newest == {
+        "article_id": 249, "title": "Recipe 149", "alias": "recipe-149", "note": "Tandoor recipe 149",
+        "state": "published", "featured": False, "access": "registered", "category_id": 10, "language": "*",
+        "created": "2026-12-16 08:00:00", "modified": "2026-12-16 09:00:00", "publish_up": "2026-12-16 08:00:00",
+        "link": "http://joomla.test/index.php?option=com_content&view=article&id=249&catid=10",
+    }
+    sent = [r for r in joomla.requests if "content/articles?" in r[1] or ("content/articles" in r[1] and "page" in r[1])]
+    assert any("filter%5Bcategory%5D=10" in r[1] or "filter[category]=10" in r[1] for r in sent)
+    assert any("page%5Boffset%5D=100" in r[1] or "page[offset]=100" in r[1] for r in sent)
+
+    answer = await hass.services.async_call(
+        DOMAIN, "get_articles", {"state": "unpublished", "search": "recipe 14", "limit": 3}, blocking=True,
+        return_response=True,
+    )
+    assert [a["title"] for a in answer["articles"]] == ["Recipe 148", "Recipe 146", "Recipe 144"]
+
+    # A level of the site's own is its ID; no note, an empty one.
+    answer = await hass.services.async_call(
+        DOMAIN, "get_articles", {"search": "welcome"}, blocking=True, return_response=True
+    )
+    assert answer["articles"][0]["access"] == 77 and answer["articles"][0]["note"] == ""
+
+    joomla.down = True
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "get_articles", {}, blocking=True, return_response=True)
+
+
 async def test_set_article_state(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
     """set_article_state patches the article's state; an unknown article is named."""
     await hass.services.async_call(

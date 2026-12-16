@@ -184,8 +184,9 @@ class FakeJoomla:
 
     def _list(self, method: str, url: URL, items: list[dict[str, Any]], kind: str) -> AiohttpClientMockResponse:
         limit = int(url.query.get("page[limit]", 20)) or 20
+        offset = int(url.query.get("page[offset]", 0))
         pages = math.ceil(len(items) / limit)
-        data = [_resource(kind, item) for item in items[:limit]]
+        data = [_resource(kind, item) for item in items[offset : offset + limit]]
         return AiohttpClientMockResponse(method, url, json={"data": data, "meta": {"total-pages": pages}})
 
     def _articles(self, url: URL) -> list[dict[str, Any]]:
@@ -197,6 +198,12 @@ class FakeJoomla:
             items = [a for a in items if a["state"] in (0, 1)]
         if "filter[featured]" in q:
             items = [a for a in items if a["featured"] == int(q["filter[featured]"])]
+        if "filter[category]" in q:
+            items = [a for a in items if a.get("catid") == int(q["filter[category]"])]
+        if "filter[search]" in q:
+            items = [a for a in items if q["filter[search]"].lower() in a["title"].lower()]
+        if q.get("list[ordering]") == "a.id":
+            items.sort(key=lambda a: a["id"], reverse=q.get("list[direction]", "").upper() == "DESC")
         if q.get("list[ordering]") == "a.publish_up":
             items.sort(key=lambda a: a["publish_up"], reverse=q.get("list[direction]", "").upper() == "DESC")
         return items
