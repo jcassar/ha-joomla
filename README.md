@@ -48,7 +48,7 @@ dashboard button, a script or an automation.
 [Actions](https://github.com/jcassar/ha-joomla/blob/main/docs/actions.md)
 
 **📰 Your site, inside a dashboard.** The **Joomla site** card shows the site as a visitor sees it: its logo,
-colours and menu, the articles as a blog, and each article's page. New articles appear within seconds.
+colours and menu, the articles as a blog (or a carousel, where the site has one), and each article's page. New articles appear within seconds.
 [Dashboard](https://github.com/jcassar/ha-joomla/blob/main/docs/dashboard.md)
 
 **🔒 It goes through the front door.** Home Assistant reads the site through Joomla's own Web Services API, with

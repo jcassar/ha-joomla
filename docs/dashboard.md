@@ -19,6 +19,11 @@ Home Assistant, with its own look. Like Joomla's Cassiopeia template, it has:
 - **The articles as a blog:** Home shows the featured articles (all of them when none is featured), a category its
   own. Each article shows its intro picture, its details (author, category, date, hits), its intro text and **Read
   more**.
+- **A carousel:** a menu item of the **Category Carousel** type (the template layout in
+  [ha-tandoor's Joomla guide](https://github.com/jcassar/ha-tandoor/blob/main/docs/joomla.md#a-recipes-menu-with-a-carousel))
+  shows its category as on the site: one slide per article, with its intro picture, its title and the start of its
+  text, as many, in the order and for as long as the menu item sets. The slides turn by themselves (they pause under
+  the mouse) until you tap previous, next, a dot or an article, or use the arrow keys.
 - **An article's page:** tap a title for its full text and picture, with a link to open it on the site.
 - **The site's footer.**
 

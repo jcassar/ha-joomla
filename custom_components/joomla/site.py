@@ -203,13 +203,31 @@ def _menu_target(item: dict[str, Any], base: str) -> dict[str, Any] | None:
         if view == "featured":
             return {"kind": "featured"}
         if view == "category" and _int(query.get("id")):
-            return {"kind": "category", "target": _int(query.get("id"))}
+            target: dict[str, Any] = {"kind": "category", "target": _int(query.get("id"))}
+            # A template's own layout is "template:layout"; the carousel is ha-tandoor's Category Carousel.
+            if str(query.get("layout") or "").rsplit(":", 1)[-1] == "carousel":
+                target["carousel"] = {}
+            return target
         if view == "article" and _int(query.get("id")):
             return {"kind": "article", "target": _int(query.get("id"))}
         if view == "categories":
             return {"kind": "all"}
     # Another component (contacts, users, a form...): opened on the site itself.
     return {"kind": "link", "url": f"{base}/index.php?Itemid={_int(item.get('id'))}"}
+
+
+CAROUSEL_ORDERS = ("rdate", "date", "alpha", "order", "random")
+
+
+def _carousel(params: dict[str, Any]) -> dict[str, Any]:
+    """A Category Carousel menu item's settings: slides (1 to 100, 20), order (newest first) and seconds per slide
+    (2 to 60, 10), as carousel.xml in ha-tandoor's Joomla guide sets them."""
+    order = str(params.get("orderby_sec") or "rdate")
+    return {
+        "slides": min(max(_int(params.get("display_num")) or 20, 1), 100),
+        "order": order if order in CAROUSEL_ORDERS else "rdate",
+        "seconds": min(max(_int(params.get("carousel_interval")) or 10, 2), 60),
+    }
 
 
 def _id_list(value: Any) -> list[int]:
@@ -254,6 +272,12 @@ async def _read_menus(client: JoomlaClient, base: str) -> tuple[str | None, dict
                 full = await _optional(client.async_get(f"menus/site/items/{_int(item.get('id'))}"), {})
                 params = _params(full.get("params"))
             target["categories"] = _id_list((params or {}).get("featured_categories"))
+        if "carousel" in target:
+            # How many slides, in which order, how long each: in the item's parameters (its Carousel tab).
+            if params is None or "display_num" not in params:
+                full = await _optional(client.async_get(f"menus/site/items/{_int(item.get('id'))}"), {})
+                params = _params(full.get("params")) or params
+            target["carousel"] = _carousel((params or {}))
         menus.setdefault(str(item.get("menutype") or ""), []).append({
             "id": _int(item.get("id")),
             "title": str(item.get("title") or ""),

@@ -25,7 +25,8 @@
   const MENU = [
     { id: 101, title: "Home", level: 1, access: 1, home: true, kind: "featured", categories: [] },
     { id: 102, title: "Farming", level: 2, access: 1, home: false, kind: "featured", categories: [8] },
-    { id: 103, title: "Recipes", level: 1, access: 2, home: false, kind: "category", target: 9 },
+    { id: 103, title: "Recipes", level: 1, access: 2, home: false, kind: "category", target: 9,
+      carousel: { slides: 20, order: "rdate", seconds: 4 } },
     { id: 104, title: "About us", level: 1, access: 1, home: false, kind: "article", target: 12 },
     { id: 108, title: "Weather", level: 1, access: 1, home: false, kind: "link", url: "https://example.org/wx" },
   ];
@@ -77,6 +78,10 @@
         published: iso(-60 * 24 * 3), author: null, hits: 31,
         intro: "<p>Layers, layers, layers.</p>", full: "", image_intro: { src: `${SITE}/seed/lasagna/900/400`, alt: "" },
         image_full: null, link: "http://192.168.103.2:82/index.php?option=com_content&view=article&id=15&catid=9" },
+      { id: 17, title: "Peach preserves", featured: false, catid: 9, category: "Recipes", access: 2,
+        published: iso(-60 * 24), author: null, hits: 4,
+        intro: "<h3>Peach preserves</h3><p>Summer in a jar: ripe peaches, sugar and a squeeze of lemon, cooked down slowly until thick and glossy.</p>",
+        full: "", image_intro: null, image_full: null, link: "#" },
       { id: 16, title: "Admins only", featured: false, catid: 2, category: "Uncategorised", access: 6,
         published: iso(-5), author: "JP Cassar", hits: 0, intro: "<p>Hidden unless access: all.</p>", full: "",
         image_intro: null, image_full: null, link: "#" },

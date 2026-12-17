@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 from custom_components.joomla.api import JoomlaConnectionError
 from custom_components.joomla.const import CARD_URL
 from custom_components.joomla.frontend import CARD_FILE, async_register_card
+from custom_components.joomla import site as site_module
 from custom_components.joomla.site import parse_home_page
 
 from .conftest import HOME_HTML, SITE, FakeJoomla, joomla_time
@@ -87,6 +88,8 @@ async def test_site(
         {"id": 102, "title": "Farming", "level": 2, "access": 1, "home": False, "kind": "featured",
          "categories": [8]},
         {"id": 103, "title": "The news", "level": 1, "access": 2, "home": False, "kind": "category", "target": 8},
+        {"id": 113, "title": "Slides", "level": 1, "access": 1, "home": False, "kind": "category", "target": 8,
+         "carousel": {"slides": 5, "order": "alpha", "seconds": 7}},
         {"id": 104, "title": "About us", "level": 1, "access": 1, "home": False, "kind": "article", "target": 1},
         {"id": 107, "title": "Contact", "level": 1, "access": 1, "home": False, "kind": "link",
          "url": f"{SITE}/index.php?Itemid=107"},
@@ -213,3 +216,10 @@ async def test_card_not_registered_without_frontend(hass: HomeAssistant) -> None
     assert "frontend" not in hass.config.components
     await async_register_card(hass)
     hass.http.async_register_static_paths.assert_not_called()
+
+
+def test_carousel_settings() -> None:
+    """A Category Carousel's settings, with the defaults of carousel.xml and within its limits."""
+    assert site_module._carousel({}) == {"slides": 20, "order": "rdate", "seconds": 10}
+    assert site_module._carousel({"display_num": 500, "orderby_sec": "hits", "carousel_interval": 1}) == {
+        "slides": 100, "order": "rdate", "seconds": 2}

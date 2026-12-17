@@ -8,7 +8,8 @@
  *   header: true         # false: no logo, tagline or menu (the articles only)
  *
  * Like the site's own template (Joomla's Cassiopeia): its header with the logo and tagline, a menu of the categories,
- * the articles as a blog (featured ones on Home), each one's page with its full text, and the footer. The colours,
+ * the articles as a blog (featured ones on Home), each one's page with its full text, and the footer. A menu item
+ * of the Category Carousel type (ha-tandoor's Joomla guide) shows its articles as a carousel, as on the site. The colours,
  * logo and tagline are the site's own, read from its home page.
  *
  * The page's address can open it elsewhere: ?joomla_article=12 opens an article, ?joomla_category=8 a category.
@@ -28,6 +29,16 @@ const ACCESS = { public: [1, 5], registered: [1, 2], all: null };
 
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/** A slide's line: the first paragraph with words in it (a recipe's description), else the start of the text,
+ *  at most 200 characters, cut at a word. */
+const slideText = (html) => {
+  const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+  const words = (el) => (el.textContent || "").replace(/\s+/g, " ").trim();
+  let text = [...doc.querySelectorAll("p")].map(words).find(Boolean) || words(doc.body);
+  if (text.length > 200) text = `${text.slice(0, 200).replace(/\s+\S*$/, "")}…`;
+  return text;
+};
 
 // ------------------------------------------------------------------ article HTML, cleaned
 
@@ -164,7 +175,10 @@ class JoomlaCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._site = null;
     this._ui = { menu: null, category: null, article: null, shown: 0, q: "" };
+    // The carousel shown: for which menu item, its slide, and whether the visitor stopped it (as on the site).
+    this._slides = { menu: null, index: 0, stopped: false, timer: null, hover: false };
     this.shadowRoot.addEventListener("click", (e) => this._click(e));
+    this.shadowRoot.addEventListener("keydown", (e) => this._key(e));
     this.shadowRoot.addEventListener("input", (e) => this._input(e));
     this.shadowRoot.addEventListener("submit", (e) => e.preventDefault());
     this._onLocation = () => this._fromUrl();
@@ -196,10 +210,13 @@ class JoomlaCard extends HTMLElement {
   connectedCallback() {
     window.addEventListener("location-changed", this._onLocation);
     this._fromUrl();
+    this._turn();
   }
 
   disconnectedCallback() {
     window.removeEventListener("location-changed", this._onLocation);
+    clearInterval(this._slides.timer);
+    this._slides.timer = null;
   }
 
   getCardSize() { return 12; }
@@ -356,6 +373,17 @@ class JoomlaCard extends HTMLElement {
   // ---------------------------------------------------------------- events
 
   _click(e) {
+    const to = e.target.closest("[data-slide-to]");
+    if (to) {
+      e.preventDefault();
+      const n = this._slideCount();
+      const i = this._slides.index;
+      const go = to.dataset.slideTo;
+      this._stopSlides();
+      this._showSlide(go === "prev" ? (i - 1 + n) % n : go === "next" ? (i + 1) % n : Number(go));
+      return;
+    }
+    if (e.target.closest(".carousel")) this._stopSlides();
     const el = e.target.closest("[data-go]");
     if (!el) return;
     e.preventDefault();
@@ -376,6 +404,49 @@ class JoomlaCard extends HTMLElement {
     else if (what === "reload") { this._load(true); return; }
     this._draw();
     if (what !== "more") this.shadowRoot.querySelector(".site")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
+
+  /** The arrow keys move the carousel when it has the focus, and stop it, as on the site. */
+  _key(e) {
+    if (!e.target.closest?.(".carousel") || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    const n = this._slideCount();
+    this._stopSlides();
+    this._showSlide((this._slides.index + (e.key === "ArrowLeft" ? n - 1 : 1)) % n);
+  }
+
+  _slideCount() {
+    return this.shadowRoot.querySelectorAll(".carousel .slide").length || 1;
+  }
+
+  /** Shows one slide (and its dot), without drawing the card again. */
+  _showSlide(i) {
+    this._slides.index = i;
+    this.shadowRoot.querySelectorAll(".carousel .slide").forEach((el, n) => el.classList.toggle("active", n === i));
+    this.shadowRoot.querySelectorAll(".carousel .dots button").forEach((el, n) => {
+      el.classList.toggle("active", n === i);
+      if (n === i) el.setAttribute("aria-current", "true"); else el.removeAttribute("aria-current");
+    });
+  }
+
+  _stopSlides() {
+    this._slides.stopped = true;
+    clearInterval(this._slides.timer);
+    this._slides.timer = null;
+  }
+
+  /** The slides turn by themselves (paused under the mouse) until the visitor takes over. */
+  _turn() {
+    clearInterval(this._slides.timer);
+    this._slides.timer = null;
+    const el = this.shadowRoot.querySelector(".carousel");
+    if (!el || this._slides.stopped || !this.isConnected || this._slideCount() < 2) return;
+    el.addEventListener("mouseenter", () => { this._slides.hover = true; });
+    el.addEventListener("mouseleave", () => { this._slides.hover = false; });
+    this._slides.hover = false;
+    this._slides.timer = setInterval(() => {
+      if (!this._slides.hover && !document.hidden) this._showSlide((this._slides.index + 1) % this._slideCount());
+    }, (Number(el.dataset.seconds) || 10) * 1000);
   }
 
   _input(e) {
@@ -450,6 +521,14 @@ class JoomlaCard extends HTMLElement {
     for (const img of root.querySelectorAll(".intro-image img, .full-image img, .text img")) {
       img.addEventListener("error", () => (img.closest("figure") || img).remove(), { once: true });
     }
+    for (const img of root.querySelectorAll(".carousel .slide img")) {
+      img.addEventListener("error", () => {
+        const none = document.createElement("div");
+        none.className = "no-picture";
+        img.replaceWith(none);
+      }, { once: true });
+    }
+    this._turn();
     if (focus) {
       const el = root.querySelector(`[name="${focus}"]`);
       el?.focus();
@@ -532,7 +611,52 @@ class JoomlaCard extends HTMLElement {
       ${bottom ? `<div class="positions bottom">${bottom}</div>` : ""}`;
   }
 
+  /** A Category Carousel menu item: one slide per article (its intro picture, its title and the start of its text,
+   *  each opening the article), as many and in the order the menu item says, as carousel.php draws it. */
+  _carousel(item) {
+    const c = item.carousel;
+    if (this._slides.menu !== item.id) this._slides = { ...this._slides, menu: item.id, index: 0, stopped: false };
+    let list = [...this._list()];
+    const by = {
+      rdate: (a, b) => String(b.published || "").localeCompare(String(a.published || "")),
+      date: (a, b) => String(a.published || "").localeCompare(String(b.published || "")),
+      alpha: (a, b) => a.title.localeCompare(b.title),
+    }[c.order];
+    if (by) list.sort(by);
+    if (c.order === "random") {
+      this._shuffle ??= new Map();
+      const key = (a) => (this._shuffle.has(a.id) ? 0 : this._shuffle.set(a.id, Math.random()), this._shuffle.get(a.id));
+      list.sort((a, b) => key(a) - key(b));
+    }
+    list = list.slice(0, c.slides);
+    const heading = `<h1 class="page-title">${esc(item.title)}</h1>`;
+    if (!list.length) return `${heading}<div class="note">No articles here yet.</div>`;
+    if (this._slides.index >= list.length) this._slides.index = 0;
+    const at = this._slides.index;
+    const slides = list.map((a, i) => {
+      const pic = a.image_intro
+        ? `<img src="${esc(a.image_intro.src)}" alt="${esc(a.image_intro.alt || a.title)}" loading="lazy" referrerpolicy="no-referrer">`
+        : `<div class="no-picture"></div>`;
+      const text = slideText(a.intro);
+      return `<div class="slide${i === at ? " active" : ""}">
+        <a href="#" data-go="article:${a.id}" tabindex="-1">${pic}</a>
+        <div class="caption"><h2><a href="#" data-go="article:${a.id}">${esc(a.title)}</a></h2>
+          ${text ? `<p>${esc(text)}</p>` : ""}</div></div>`;
+    }).join("");
+    const more = list.length > 1;
+    const dots = more ? `<div class="dots">${list.map((a, i) => `<button type="button" data-slide-to="${i}"
+      class="${i === at ? "active" : ""}" ${i === at ? 'aria-current="true"' : ""} aria-label="${esc(a.title)}"></button>`).join("")}</div>` : "";
+    const arrows = more ? `<button type="button" class="prev" data-slide-to="prev" aria-label="Previous">‹</button>
+      <button type="button" class="next" data-slide-to="next" aria-label="Next">›</button>` : "";
+    return `${heading}<div class="carousel" tabindex="0" role="region" aria-roledescription="carousel"
+      aria-label="${esc(item.title)}" data-seconds="${esc(c.seconds)}">${slides}${arrows}${dots}</div>`;
+  }
+
   _blog() {
+    const carousel = this._menuItem;
+    if (carousel?.carousel && carousel.kind === "category" && !this._ui.q && !this._ui.category) {
+      return this._carousel(carousel);
+    }
     const all = this._list();
     const list = all.slice(0, this._ui.shown);
     const cat = this._ui.category ? (this._site.categories || []).find((c) => c.id === this._ui.category) : null;
@@ -598,6 +722,34 @@ const CSS = `
   .main { min-width: 0; }
   .positions { padding: 16px 24px 0; }
   .positions.bottom { padding: 0 24px 16px; }
+  .carousel { position: relative; outline: none; }
+  .carousel:focus-visible { box-shadow: 0 0 0 2px var(--j-link); border-radius: 0.5rem; }
+  .carousel .slide { display: none; position: relative; }
+  .carousel .slide.active { display: block; animation: slide-in 0.6s ease; }
+  @keyframes slide-in { from { opacity: 0.3; } to { opacity: 1; } }
+  .carousel .slide img, .carousel .no-picture { display: block; width: 100%; height: 28rem; object-fit: cover;
+    border-radius: 0.5rem; }
+  .carousel .no-picture { background: #5a6a7a; }
+  .carousel .caption { position: absolute; left: 8%; right: 8%; bottom: 2.5rem; padding: 0.75rem 1.25rem;
+    border-radius: 0.5rem; background: rgba(0, 0, 0, 0.55); color: #fff; }
+  .carousel .caption h2 { font-size: 1.5rem; margin: 0 0 0.25rem; }
+  .carousel .caption a { color: #fff; text-decoration: none; }
+  .carousel .caption p { margin: 0; font-size: 1rem; }
+  .carousel .prev, .carousel .next { position: absolute; top: 0; bottom: 0; width: 15%; border: 0; padding: 0;
+    background: none; color: #fff; font-size: 3rem; line-height: 1; cursor: pointer; opacity: 0.6;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+  .carousel .prev:hover, .carousel .next:hover { opacity: 1; }
+  .carousel .prev { left: 0; }
+  .carousel .next { right: 0; }
+  .carousel .dots { position: absolute; left: 15%; right: 15%; bottom: 0.5rem; display: flex; justify-content: center;
+    gap: 6px; }
+  .carousel .dots button { width: 30px; height: 4px; padding: 0; border: 0; background: #fff; opacity: 0.5;
+    cursor: pointer; }
+  .carousel .dots button.active { opacity: 1; }
+  @container (max-width: 600px) {
+    .carousel .slide img, .carousel .no-picture { height: 16rem; }
+    .carousel .caption p { display: none; }
+  }
   .module { border: 1px solid #dfe3e7; border-radius: 4px; background: var(--j-bg); margin-bottom: 16px; }
   .main > .module { margin-top: 16px; }
   .module-title { margin: 0; padding: 10px 14px; font-size: 1.1rem; border-bottom: 1px solid #dfe3e7;
