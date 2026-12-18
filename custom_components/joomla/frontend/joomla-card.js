@@ -885,6 +885,7 @@ if (!customElements.get("joomla-card")) {
     type: "joomla-card",
     name: "Joomla site",
     description: "The Joomla site as a visitor sees it: its header and menu, the articles as a blog, each with its page.",
+    preview: true,
     documentationURL: "https://github.com/jcassar/ha-joomla/blob/main/docs/dashboard.md",
   });
 }

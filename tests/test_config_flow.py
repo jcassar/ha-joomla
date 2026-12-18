@@ -167,3 +167,21 @@ async def test_reconfigure_errors_and_duplicate(
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+async def test_reconfigure_new_token(hass: HomeAssistant, setup_integration: MockConfigEntry, joomla: FakeJoomla) -> None:
+    """A new token given in Reconfigure is tried and kept; a refused one is not."""
+    entry = setup_integration
+    result = await entry.start_reconfigure_flow(hass)
+    joomla.token_ok = False
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: SITE, CONF_VERIFY_SSL: True, CONF_API_TOKEN: "bad"}
+    )
+    assert result["errors"] == {"base": "invalid_auth"}
+    joomla.token_ok = True
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: SITE, CONF_VERIFY_SSL: True, CONF_API_TOKEN: "new-token"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_API_TOKEN] == "new-token"
+    assert entry.data[CONF_WEBHOOK_ID] == WEBHOOK_ID

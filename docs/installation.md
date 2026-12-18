@@ -29,7 +29,7 @@ calls the site's address, and the site calls Home Assistant's.
    **Reconfigure**.
 
 A new token later (the old one revoked or the user changed)? Home Assistant asks for it by itself; or use
-**Reconfigure** to change the address.
+**Reconfigure** to change the address, the certificate setting or the token (left empty, the token is kept).
 
 ## 3. Joomla: the plugin
 

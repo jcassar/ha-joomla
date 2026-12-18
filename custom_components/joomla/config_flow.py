@@ -158,10 +158,12 @@ class JoomlaConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """A new address or certificate setting (the token and the webhook are kept). Shows the webhook's address."""
+        """A new address, certificate setting or token (left empty: kept); the webhook is kept. Shows the webhook's
+        address."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = {k: v for k, v in user_input.items() if not (k == CONF_API_TOKEN and not v)}
             data = _clean({**entry.data, **user_input})
             uid = data[CONF_URL].lower()
             if any(
@@ -174,7 +176,9 @@ class JoomlaConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_update_reload_and_abort(entry, unique_id=uid, data=data)
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=vol.Schema(_site_schema(user_input or entry.data)),
+            data_schema=vol.Schema(
+                {**_site_schema(user_input or entry.data), vol.Optional(CONF_API_TOKEN): TOKEN_SELECTOR}
+            ),
             description_placeholders={"webhook_url": webhook_url(self.hass, entry.data[CONF_WEBHOOK_ID])},
             errors=errors,
         )

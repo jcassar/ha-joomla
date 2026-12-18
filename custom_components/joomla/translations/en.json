@@ -27,14 +27,16 @@
       },
       "reconfigure": {
         "title": "Joomla site",
-        "description": "Change the address or the certificate setting. The API token is kept.\n\nThe Joomla plugin (System - Home Assistant) sends the site's events to this webhook address:\n\n`{webhook_url}`",
+        "description": "Change the address, the certificate setting or the API token.\n\nThe Joomla plugin (System - Home Assistant) sends the site's events to this webhook address:\n\n`{webhook_url}`",
         "data": {
           "url": "Site address",
-          "verify_ssl": "Verify the certificate"
+          "verify_ssl": "Verify the certificate",
+          "api_token": "New API token"
         },
         "data_description": {
           "url": "The address of the site's home page, as a browser opens it (starting with http or https).",
-          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https with a self-signed certificate."
+          "verify_ssl": "Leave on for a site with a real certificate. Turn off for a home site on https with a self-signed certificate.",
+          "api_token": "Leave empty to keep the token in use. A new one: Joomla → your user → Joomla API Token."
         }
       }
     },
