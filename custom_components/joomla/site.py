@@ -1,9 +1,9 @@
 """The public site, as the Joomla card (frontend/joomla-card.js) shows it: the newest articles on the site now, their
-categories and authors, and the site's look (logo, tagline, colours).
+categories and authors, and the site's look (logo, tagline, colors).
 
 The articles, categories and users come from the API with the token. The look comes from the site's home page, read
 as any visitor's browser reads it (no token sent): Joomla's own Cassiopeia template, and templates built on it, set
-the logo, the tagline and the colours there. Read on demand when a card asks, and kept for a minute.
+the logo, the tagline and the colors there. Read on demand when a card asks, and kept for a minute.
 
 Copyright (c) 2026 Cassar & Son Industries L.L.C.
 SPDX-License-Identifier: GPL-3.0-or-later
@@ -29,13 +29,13 @@ from .coordinator import online, parse_time
 if TYPE_CHECKING:
     from .coordinator import JoomlaCoordinator
 
-# The colour variables the card takes from the site: Cassiopeia's own, and those of templates built on it.
+# The color variables the card takes from the site: Cassiopeia's own, and those of templates built on it.
 COLOR_VARS = (
     "headerbg", "headercolor", "footerbg", "footercolor", "body-bg", "body-color", "link-color", "link-hover-color",
     "btnbg", "btncolor", "btnbgh", "btncolorh", "cassiopeia-color-primary", "cassiopeia-color-link",
     "cassiopeia-color-hover",
 )  # fmt: skip
-# A colour value the card may use: a hex colour, rgb()/rgba()/hsl() with numbers, or a plain name. Anything else
+# A color value the card may use: a hex color, rgb()/rgba()/hsl() with numbers, or a plain name. Anything else
 # (url(), var(), expressions) is left out.
 _COLOR = re.compile(r"^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla)\(\s*[0-9.,%\s/]+\)|[a-zA-Z]{3,20})$")
 # Elements with no end tag: they open nothing, so they do not count in the nesting.
@@ -44,7 +44,7 @@ _VAR = re.compile(r"--([a-z0-9-]+)\s*:\s*([^;{}]+?)\s*(?:;|})")
 
 
 class _HomePage(HTMLParser):
-    """Picks the logo, the tagline, the title and the colour variables out of a Cassiopeia home page."""
+    """Picks the logo, the tagline, the title and the color variables out of a Cassiopeia home page."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -101,7 +101,7 @@ class _HomePage(HTMLParser):
 
 
 def parse_home_page(html: str, base: str) -> dict[str, Any]:
-    """The look of a site from its home page's HTML: logo (absolute URL), tagline and colours."""
+    """The look of a site from its home page's HTML: logo (absolute URL), tagline and colors."""
     page = _HomePage()
     try:
         page.feed(html)

@@ -9,7 +9,7 @@
  *
  * Like the site's own template (Joomla's Cassiopeia): its header with the logo and tagline, a menu of the categories,
  * the articles as a blog (featured ones on Home), each one's page with its full text, and the footer. A menu item
- * of the Category Carousel type (ha-tandoor's Joomla guide) shows its articles as a carousel, as on the site. The colours,
+ * of the Category Carousel type (ha-tandoor's Joomla guide) shows its articles as a carousel, as on the site. The colors,
  * logo and tagline are the site's own, read from its home page.
  *
  * The page's address can open it elsewhere: ?joomla_article=12 opens an article, ?joomla_category=8 a category.
@@ -85,7 +85,7 @@ function styleSize(style) {
   return out;
 }
 
-/** The layout styles an article keeps: columns (grid, flex), sizes, spacing, alignment, text and colours. Nothing
+/** The layout styles an article keeps: columns (grid, flex), sizes, spacing, alignment, text and colors. Nothing
  *  that loads (url(), image-set), places outside the article (position, z-index, transform) or runs (expression). */
 const STYLE_KEEP = new Set([
   "display", "grid-template-columns", "grid-template-rows", "grid-auto-rows", "grid-auto-columns", "grid-auto-flow",
@@ -103,7 +103,7 @@ const STYLE_KEEP = new Set([
 const DISPLAY_KEEP = new Set(["block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid",
   "table", "table-row", "table-cell", "list-item", "none"]);
 
-/** An element's style, cleaned to the kept properties with plain values (numbers, units, keywords, colours,
+/** An element's style, cleaned to the kept properties with plain values (numbers, units, keywords, colors,
  *  repeat()/minmax()/calc()/rgb()...): no url(), no escapes, no comments. "" when nothing is kept. */
 function cleanStyle(style) {
   const out = [];

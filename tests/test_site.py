@@ -58,7 +58,7 @@ async def test_site(
     assert site["url"] == SITE
     assert site["logo"] == {"src": f"{SITE}/images/banners/logo.jpg", "alt": "Cassar Farms"}
     assert site["description"] == "The farm's intranet"
-    # Only plain colour values: url() and expression() are left out.
+    # Only plain color values: url() and expression() are left out.
     assert site["colors"] == {"headerbg": "rgb(0, 0, 0)", "headercolor": "rgb(255, 255, 255)", "btnbg": "#82cfff"}
     assert site["content_entity"] == "event.cassar_farms_content"
 

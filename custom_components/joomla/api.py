@@ -22,7 +22,7 @@ REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
 API_PATH = "/api/index.php/v1"
 # Enough to hold the whole global configuration in one page (Joomla 6 has about 140 settings).
 CONFIG_PAGE = 500
-# The most read of the home page (for its look): its head, where the template sets the colours, is at the start.
+# The most read of the home page (for its look): its head, where the template sets the colors, is at the start.
 PAGE_MAX = 1_000_000
 # Items asked for on each page of a whole list.
 LIST_PAGE = 100

@@ -219,8 +219,8 @@ async def main() -> None:
             async with visitor.post(
                 f"{SITE}/index.php?option=com_contact&task=contact.submit&id={contact_id}",
                 data={
-                    "jform[contact_name]": "A Neighbour",
-                    "jform[contact_email]": "neighbour@example.invalid",
+                    "jform[contact_name]": "A Neighbor",
+                    "jform[contact_email]": "neighbor@example.invalid",
                     "jform[contact_subject]": "Your gate",
                     "jform[contact_message]": "The gate is open.",
                     "id": str(contact_id),
@@ -230,7 +230,7 @@ async def main() -> None:
             ) as resp:
                 await resp.read()
         sent = await wait_for("contact_submitted", subject="Your gate")
-        check(sent is not None and sent["data"]["from_name"] == "A Neighbour"
+        check(sent is not None and sent["data"]["from_name"] == "A Neighbor"
               and sent["data"]["message"] == "The gate is open." and sent["data"]["contact"] == "Office",
               "contact_submitted reached the webhook")
 

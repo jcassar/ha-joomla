@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 FONTS = Path("C:/Windows/Fonts")
 
-# The CSI mark's colours, as ha-nagweb's logo uses them.
+# The CSI mark's colors, as ha-nagweb's logo uses them.
 GREEN = (141, 198, 63, 255)
 BLUE = (0, 87, 170, 255)
 BLUE_STAND = (21, 101, 176, 255)

@@ -10,7 +10,7 @@ Home Assistant, with its own look. Like Joomla's Cassiopeia template, it has:
   Custom modules show their text; menu modules their menu; Latest and Most Read articles their lists; the Login
   Form a link to sign in on the site (signing in cannot happen inside Home Assistant); other modules their title
   and a link to the site. The breadcrumbs, search box and the footer's own line are not repeated.
-- **The site's header:** its logo, its tagline and its colours, read from the site's home page.
+- **The site's header:** its logo, its tagline and its colors, read from the site's home page.
 - **The site's menu:** its main menu's items (the menu holding the home page), in its order: Featured Articles
   (of the categories the item names; with none featured, nothing, as on the site, whose modules fill the page;
   the category of the same name when the modules cannot be read), a
@@ -61,7 +61,7 @@ example, a button whose `tap_action` is `{action: navigate, navigation_path: "?j
 - **What it leaves out, it says:** the footer counts the published articles not shown, and why (scheduled for
   later, expired, in an unpublished category, or another access level than the card's).
 - **The articles' text is cleaned:** text, formatting, headings, lists, tables, quotes, links and pictures are kept,
-  and so are layout styles (grid and flex columns, sizes, spacing, alignment, colours); scripts, frames, forms,
+  and so are layout styles (grid and flex columns, sizes, spacing, alignment, colors); scripts, frames, forms,
   event attributes and any style that loads or places something (`url()`, `position`) are dropped, and links open in a new tab. Content plugins'
   tags (`{loadmodule ...}`) show as text.
 - **The pictures come from the site itself**, so the browser showing the dashboard must reach the site: on the LAN,
